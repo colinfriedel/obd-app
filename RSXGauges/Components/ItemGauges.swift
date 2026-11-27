@@ -8,6 +8,7 @@ struct DialSpec {
     let majorStep: Double
     let numeral: (Double) -> String
     let caption: String
+    var minorTicksPerMajor = 4
 
     static func big(for item: GaugeItem, prefs: UnitPreferences) -> DialSpec {
         let unit = item.unitSymbol(prefs)
@@ -88,7 +89,8 @@ struct ItemClusterDial: View {
 
     var body: some View {
         let spec = DialSpec.big(for: value.item, prefs: value.prefs)
-        ClusterDial(value: value.number, range: spec.range, majorStep: spec.majorStep, numeral: spec.numeral,
+        ClusterDial(value: value.number, range: spec.range, majorStep: spec.majorStep,
+                    minorTicksPerMajor: spec.minorTicksPerMajor, numeral: spec.numeral,
                     label: value.item.label, caption: spec.caption, readoutText: value.text,
                     readoutUnit: value.unit, size: size, glow: glow, isStale: value.isStale,
                     accessibilityText: value.accessibilityText)
@@ -118,17 +120,19 @@ struct ItemTile: View {
     var style: TileStyle = .tile
     var showsRate = false
     var now: Date = Date()
+    var height: CGFloat = 92
+    var valueSize: CGFloat = 30
 
     var body: some View {
         switch style {
         case .tile:
             LiveReadoutTile(label: value.item.label, valueText: value.text, unit: value.unit,
                             isStale: value.isStale, footnote: showsRate ? value.rateText : nil,
-                            accessibilityText: value.accessibilityText)
+                            height: height, size: valueSize, accessibilityText: value.accessibilityText)
         case .sparkline:
             SparklineTile(label: value.item.label, valueText: value.text, unit: value.unit, points: value.points,
                           now: now, isStale: value.isStale, footnote: showsRate ? value.rateText : nil,
-                          accessibilityText: value.accessibilityText)
+                          height: height, accessibilityText: value.accessibilityText)
         case .arc:
             VStack(spacing: 4) {
                 ItemArcGauge(value: value, size: 140)

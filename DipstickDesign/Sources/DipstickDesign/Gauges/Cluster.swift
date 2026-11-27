@@ -166,12 +166,16 @@ public struct ClusterDial: View {
         }
 
         // Numerals inside the majors (Chakra Petch: squarish, slightly wide, like the factory dials).
-        for m in 0...max(majors, 0) {
-            let v = range.lowerBound + majorStep * Double(m)
+        // Three-digit numerals (e.g. 100-260 °F) get a smaller size and sit a little further in.
+        let labels = (0...max(majors, 0)).map { range.lowerBound + majorStep * Double($0) }
+        let longest = labels.map { numeral($0).count }.max() ?? 1
+        let numeralSize = longest >= 3 ? s * 0.085 : s * 0.105
+        let numeralRadius = longest >= 3 ? R * 0.6 : R * 0.64
+        for v in labels {
             let text = Text(numeral(v))
-                .font(.custom("ChakraPetch-SemiBold", size: s * 0.105))
+                .font(.custom("ChakraPetch-SemiBold", size: numeralSize))
                 .foregroundColor(tickColor)
-            ctx.draw(text, at: point(c, R * 0.64, angle(for: v)))
+            ctx.draw(text, at: point(c, numeralRadius, angle(for: v)))
         }
 
         // Multiplier caption in the upper face, like the tach's "x1000 r/min".

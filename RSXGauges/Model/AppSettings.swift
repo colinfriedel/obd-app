@@ -45,6 +45,8 @@ struct Preferences: Equatable {
     var autoDim = false
     var nightBrightness = 0.45
     var keepAwake = true
+    /// Hold the phone sideways to show Drive, upright for the other screens.
+    var rotateToDrive = true
     var demoMode = true
     /// The paired OBDLink CX (CoreBluetooth peripheral identifier; specific to this phone).
     var adapterID: UUID?
@@ -58,7 +60,7 @@ struct Preferences: Equatable {
 extension Preferences: Codable {
     private enum CodingKeys: String, CodingKey {
         case units, driveTheme, appearance, glow, brightness, autoDim, nightBrightness, keepAwake
-        case demoMode, adapterID, adapterName, throttleShowsLoad, drive
+        case rotateToDrive, demoMode, adapterID, adapterName, throttleShowsLoad, drive
     }
 
     init(from decoder: Decoder) throws {
@@ -72,6 +74,7 @@ extension Preferences: Codable {
         autoDim = try c.decodeIfPresent(Bool.self, forKey: .autoDim) ?? d.autoDim
         nightBrightness = try c.decodeIfPresent(Double.self, forKey: .nightBrightness) ?? d.nightBrightness
         keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? d.keepAwake
+        rotateToDrive = try c.decodeIfPresent(Bool.self, forKey: .rotateToDrive) ?? d.rotateToDrive
         demoMode = try c.decodeIfPresent(Bool.self, forKey: .demoMode) ?? d.demoMode
         adapterID = try c.decodeIfPresent(UUID.self, forKey: .adapterID)
         adapterName = try c.decodeIfPresent(String.self, forKey: .adapterName)

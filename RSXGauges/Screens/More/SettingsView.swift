@@ -39,6 +39,8 @@ struct SettingsView: View {
                     }
                     FormDivider()
                     toggleRow("Keep screen awake", "While Drive is showing", $settings.prefs.keepAwake)
+                    FormDivider()
+                    toggleRow("Turn sideways for Drive", "Works with orientation lock on. Drive is also on the tab bar.", $settings.prefs.rotateToDrive)
                 }
 
                 section("Appearance") {

@@ -195,7 +195,9 @@ final class GaugeStore: ObservableObject {
     private func currentRequests() -> [PollRequest] {
         var seen = Set<GaugeItem>()
         var items: [GaugeItem] = []
-        for screenItems in demand.keys.sorted().compactMap({ demand[$0] }) {
+        // Drive covers the whole screen, so while it's up the tab underneath gets no bus time.
+        let screens = demand["drive"].map { [$0] } ?? demand.keys.sorted().compactMap { demand[$0] }
+        for screenItems in screens {
             for item in screenItems where seen.insert(item).inserted { items.append(item) }
         }
         if seen.insert(.battery).inserted { items.append(.battery) }
