@@ -7,6 +7,7 @@ struct LiveView: View {
     @EnvironmentObject private var store: GaugeStore
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var layouts: LayoutStore
+    @EnvironmentObject private var alerts: AlertCenter
     @State private var editing = false
     @State private var detail: GaugeItem?
 
@@ -27,7 +28,7 @@ struct LiveView: View {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                         ForEach(items) { live in
                             Button { detail = live.item } label: {
-                                ItemTile(value: ItemValue(live.item, store: store, prefs: settings.units),
+                                ItemTile(value: ItemValue(live.item, store: store, prefs: settings.units, alerts: alerts),
                                          style: live.item.isNumeric ? live.style : .tile,
                                          showsRate: true, now: store.now)
                             }

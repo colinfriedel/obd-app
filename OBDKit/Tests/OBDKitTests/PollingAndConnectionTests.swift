@@ -383,5 +383,10 @@ import Testing
         #expect(lines[1] == "1970-01-01T00:00:00.000Z,05,Coolant temperature,194.000,°F,41 05 82")
         #expect(lines[2].contains("CLOSED"))
         #expect(ReadingCSV.escape("a,b") == "\"a,b\"")
+
+        let merged = ReadingCSV.csv(for: readings, battery: [(Date(timeIntervalSince1970: 0.5), 14.4)], prefs: .us)
+            .split(separator: "\n")
+        #expect(merged[2] == "1970-01-01T00:00:00.500Z,ATRV,Battery voltage (adapter),14.400,V,")
+        #expect(merged.count == 4)
     }
 }

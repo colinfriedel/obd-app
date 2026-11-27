@@ -44,6 +44,7 @@ public enum Theme {
 
     /// "Due soon" status text and icons.
     public static let amber = Color(light: 0xB26A00, dark: 0xFFB000)
+    public static let amberPillFill = Color(light: 0xFFF3DC, dark: 0x2A1E08)
 
     /// Odometer LCD: the same amber digits in both modes, on a dark window in
     /// light mode (see `OdometerView`).

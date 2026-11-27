@@ -4,13 +4,19 @@ import SwiftUI
 @main
 struct RSXGaugesApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var settings = AppSettings()
-    @StateObject private var store = GaugeStore()
+    @StateObject private var settings: AppSettings
+    @StateObject private var store: GaugeStore
+    @StateObject private var alerts: AlertCenter
     @StateObject private var layouts = LayoutStore()
     @StateObject private var notes = CodeNotes()
 
     init() {
         DipstickFonts.register()
+        let settings = AppSettings()
+        let store = GaugeStore()
+        _settings = StateObject(wrappedValue: settings)
+        _store = StateObject(wrappedValue: store)
+        _alerts = StateObject(wrappedValue: AlertCenter(store: store, settings: settings))
     }
 
     private func restart() {
@@ -23,6 +29,7 @@ struct RSXGaugesApp: App {
             RootView()
                 .environmentObject(settings)
                 .environmentObject(store)
+                .environmentObject(alerts)
                 .environmentObject(layouts)
                 .environmentObject(notes)
                 .preferredColorScheme(settings.prefs.appearance.colorScheme)
@@ -75,6 +82,7 @@ struct RootView: View {
                     .zIndex(1)
             }
         }
+        .overlay(alignment: .top) { AlertBannerStack(compact: showingDrive) }
         .animation(.easeInOut(duration: 0.2), value: showingDrive)
         .onAppear { updateDetector() }
         .onChange(of: settings.prefs.rotateToDrive) { _ in updateDetector() }

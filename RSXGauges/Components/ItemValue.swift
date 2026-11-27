@@ -12,8 +12,11 @@ struct ItemValue {
     let rate: Double?
     let points: [SparkPoint]
     let trip: GaugeStore.TripStats?
+    /// Alert bands in display units (empty when the item's alert is off) and the active level.
+    var zones: GaugeZones = .none
+    var alertLevel: GaugeZones.Level = .normal
 
-    init(_ item: GaugeItem, store: GaugeStore, prefs: UnitPreferences) {
+    init(_ item: GaugeItem, store: GaugeStore, prefs: UnitPreferences, alerts: AlertCenter? = nil) {
         self.item = item
         self.prefs = prefs
         sample = store.sample(item)
@@ -22,6 +25,10 @@ struct ItemValue {
         let convert = { (v: Double) in item.display(v, prefs).value }
         points = store.points(item).map { SparkPoint(time: $0.time, value: convert($0.value)) }
         trip = store.trip[item]
+        if let alerts {
+            zones = alerts.zones(item, units: prefs)
+            alertLevel = alerts.level(item)
+        }
     }
 
     /// Display-unit number for gauges.

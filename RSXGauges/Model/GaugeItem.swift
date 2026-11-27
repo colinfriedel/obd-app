@@ -3,7 +3,7 @@ import Foundation
 import OBDKit
 
 /// Something a gauge or tile can show: a Mode 01 PID, or battery voltage from the adapter.
-enum GaugeItem: Hashable, Codable, Identifiable, Sendable {
+nonisolated enum GaugeItem: Hashable, Codable, Identifiable, Sendable {
     case pid(UInt8)
     case battery
 

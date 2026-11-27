@@ -37,17 +37,20 @@ nonisolated public struct GaugeZones: Equatable, Sendable, Codable {
         return .normal
     }
 
-    /// Bands to draw on a dial, clipped to `range`.
-    public func bands(in range: ClosedRange<Double>) -> [(ClosedRange<Double>, Level)] {
+    /// Bands to draw on a dial, clipped to `range`. Red bands run at most `redSpan` (a fraction
+    /// of the range) out from their threshold, like a tach redline, so a low red zone that covers
+    /// most of the dial (e.g. battery 8-12.8 V) doesn't swamp it.
+    public func bands(in range: ClosedRange<Double>, redSpan: Double = 1) -> [(ClosedRange<Double>, Level)] {
+        let maxRed = (range.upperBound - range.lowerBound) * redSpan
         var result: [(ClosedRange<Double>, Level)] = []
         func add(_ lo: Double, _ hi: Double, _ level: Level) {
             let a = max(lo, range.lowerBound), b = min(hi, range.upperBound)
             if a < b { result.append((a...b, level)) }
         }
-        if let redLow { add(range.lowerBound, redLow, .alert) }
+        if let redLow { add(max(range.lowerBound, redLow - maxRed), redLow, .alert) }
         if let amberLow { add(redLow ?? range.lowerBound, amberLow, .caution) }
         if let amberHigh { add(amberHigh, redHigh ?? range.upperBound, .caution) }
-        if let redHigh { add(redHigh, range.upperBound, .alert) }
+        if let redHigh { add(redHigh, min(range.upperBound, redHigh + maxRed), .alert) }
         return result
     }
 

@@ -103,7 +103,10 @@ public struct ArcGauge: View {
     }
 
     private func tick(_ index: Int) -> some View {
-        let tickLevel = zones.level(for: tickValue(index))
+        // Same clipped bands as the Cluster dial, so a wide low red zone stays a short redline.
+        let v = tickValue(index)
+        let tickLevel = zones.bands(in: range, redSpan: 0.15)
+            .filter { $0.0.contains(v) }.map(\.1).max() ?? .normal
         let base: CGFloat = size * 0.055
         let length = tickLevel == .normal ? base : base * 1.5
         let thickness = max(1, size * (tickLevel == .normal ? 0.014 : 0.022))

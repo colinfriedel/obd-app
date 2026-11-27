@@ -55,8 +55,11 @@ final class GaugeStore: ObservableObject {
     private var eventsTask: Task<Void, Never>?
     private var ticker: AnyCancellable?
     private var demand: [String: [GaugeItem]] = [:]
+    /// Polled whatever screen is showing (alerts and the Threshold Helper need these).
+    private var backgroundRequests: [PollRequest] = []
     private var lastSpeedSample: (kmh: Double, time: Date)?
     private var readingsLog: [Reading] = []
+    private var batteryLog: [(date: Date, volts: Double)] = []
     private static let readingsLogLimit = 50_000
 
     let logDirectory: URL = {
@@ -91,6 +94,7 @@ final class GaugeStore: ObservableObject {
         self.manager = manager
         resetTrip()
         readingsLog = []   // the CSV covers this session only, never demo data mixed with the car
+        batteryLog = []
         eventsTask = Task { [weak self] in
             for await event in manager.events {
                 self?.handle(event)
@@ -137,6 +141,8 @@ final class GaugeStore: ObservableObject {
             if readingsLog.count > Self.readingsLogLimit { readingsLog.removeFirst(readingsLog.count - Self.readingsLogLimit) }
         case .batteryVoltage(let v, let date):
             record(.battery, value: .number(v), at: date)
+            batteryLog.append((date, v))
+            if batteryLog.count > Self.readingsLogLimit { batteryLog.removeFirst(batteryLog.count - Self.readingsLogLimit) }
         case .pidDropped(let pid):
             droppedItems.insert(.pid(pid))
         case .pollStats(let r, let b):
@@ -208,7 +214,14 @@ final class GaugeStore: ObservableObject {
             for item in screenItems where seen.insert(item).inserted { items.append(item) }
         }
         if seen.insert(.battery).inserted { items.append(.battery) }
-        return items.map(\.pollRequest)
+        let keys = Set(items.map(\.pollRequest.key))
+        return items.map(\.pollRequest) + backgroundRequests.filter { !keys.contains($0.key) }
+    }
+
+    func setBackgroundRequests(_ requests: [PollRequest]) {
+        guard requests != backgroundRequests else { return }
+        backgroundRequests = requests
+        pushRequests()
     }
 
     private func pushRequests() {
@@ -286,9 +299,9 @@ final class GaugeStore: ObservableObject {
     /// Writes readings from this session to a CSV file and returns its URL.
     func exportCSV(units: UnitPreferences) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("rsx-readings.csv")
-        try ReadingCSV.csv(for: readingsLog, prefs: units).write(to: url, atomically: true, encoding: .utf8)
+        try ReadingCSV.csv(for: readingsLog, battery: batteryLog, prefs: units).write(to: url, atomically: true, encoding: .utf8)
         return url
     }
 
-    var readingsCount: Int { readingsLog.count }
+    var readingsCount: Int { readingsLog.count + batteryLog.count }
 }

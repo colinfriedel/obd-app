@@ -3,40 +3,6 @@ import OBDKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Alerts arrive in phase 5. Until then this screen says what's always on and what's coming.
-struct AlertsView: View {
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                ScreenHeader("Alerts")
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionTitle("Always on")
-                    VStack(spacing: 0) {
-                        FormRow("Data stale") { StatusLine(status: .ok, text: "On") }
-                        FormDivider()
-                        FormRow("Adapter disconnected") { StatusLine(status: .ok, text: "On") }
-                    }
-                    .panel()
-                    Text("Shown in the status strip on every screen today; banners, haptics and sounds come with the alerts build.")
-                        .font(.dipstick(12, relativeTo: .caption)).foregroundStyle(Theme.faint)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionTitle("Coming next")
-                    Text("Per-item high/low thresholds, the Threshold Helper (learns your RSX's normal range over the first few drives and suggests amber and red values), and the alert history.")
-                        .font(.dipstick(14, relativeTo: .body))
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .panel()
-                }
-            }
-            .padding(16)
-        }
-        .dipstickScreen()
-    }
-}
-
 private struct MoreLink: Identifiable {
     let id: String
     let icon: String
@@ -86,7 +52,7 @@ struct MoreView: View {
                 case "Adapter": AdapterView()
                 case "Connection report": ConnectionReportView()
                 case "Log export": LogExportView()
-                case "Reference": PlaceholderView(title: "Reference", text: "The SRS and ABS blink-code procedure (SCS connector), where the diagnostic connector is, and a glossary of every live reading arrive with the alerts build. The glossary text already shows in each gauge's detail sheet.")
+                case "Reference": ReferenceView()
                 default: PlaceholderView(title: "Dipstick", text: "v1 is export-only: \"Log this to Dipstick\" on each trouble code already shares a text summary. Trip summaries and an App Group link come later.")
                 }
             }

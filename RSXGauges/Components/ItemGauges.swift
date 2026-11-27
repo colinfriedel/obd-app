@@ -79,7 +79,7 @@ struct ItemArcGauge: View {
         let range = DialSpec.big(for: value.item, prefs: value.prefs).range
         ArcGauge(value: atRest && value.number != nil ? range.lowerBound : value.number, range: range,
                  valueText: value.text ?? "--",
-                 label: value.item.label, unit: value.unit, size: size, isStale: value.isStale,
+                 label: value.item.label, unit: value.unit, zones: value.zones, size: size, isStale: value.isStale,
                  accessibilityText: value.accessibilityText)
     }
 }
@@ -97,7 +97,7 @@ struct ItemClusterDial: View {
         ClusterDial(value: value.number, range: spec.range, majorStep: spec.majorStep,
                     minorTicksPerMajor: spec.minorTicksPerMajor, numeral: spec.numeral,
                     label: value.item.label, caption: spec.caption, readoutText: value.text,
-                    readoutUnit: value.unit, size: size, glow: glow, isStale: value.isStale,
+                    readoutUnit: value.unit, zones: value.zones, size: size, glow: glow, isStale: value.isStale,
                     needleFraction: atRest ? 0 : nil, accessibilityText: value.accessibilityText)
     }
 }
@@ -114,7 +114,7 @@ struct ItemClusterMini: View {
         ClusterMiniGauge(value: value.number, range: DialSpec.smallRange(for: value.item, prefs: value.prefs),
                          lowLabel: labels.low, highLabel: labels.high, icon: labels.icon, side: side,
                          label: value.item.label, readoutText: value.text, readoutUnit: value.unit,
-                         width: width, glow: glow, isStale: value.isStale,
+                         zones: value.zones, width: width, glow: glow, isStale: value.isStale,
                          accessibilityText: value.accessibilityText)
     }
 }
@@ -132,11 +132,11 @@ struct ItemTile: View {
         switch style {
         case .tile:
             LiveReadoutTile(label: value.item.label, valueText: value.text, unit: value.unit,
-                            isStale: value.isStale, footnote: showsRate ? value.rateText : nil,
+                            isStale: value.isStale, alert: value.alertLevel, footnote: showsRate ? value.rateText : nil,
                             height: height, size: valueSize, accessibilityText: value.accessibilityText)
         case .sparkline:
             SparklineTile(label: value.item.label, valueText: value.text, unit: value.unit, points: value.points,
-                          now: now, isStale: value.isStale, footnote: showsRate ? value.rateText : nil,
+                          now: now, isStale: value.isStale, alert: value.alertLevel, footnote: showsRate ? value.rateText : nil,
                           height: height, accessibilityText: value.accessibilityText)
         case .arc:
             VStack(spacing: 4) {

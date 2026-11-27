@@ -10,6 +10,7 @@ struct DriveView: View {
 
     @EnvironmentObject private var store: GaugeStore
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var alerts: AlertCenter
     @State private var detail: GaugeItem?
     @State private var editing = false
     @State private var controlsVisible = false
@@ -179,9 +180,10 @@ private struct DipstickDriveLayout: View {
 
     @EnvironmentObject private var store: GaugeStore
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var alerts: AlertCenter
 
     private var units: UnitPreferences { settings.units }
-    private func v(_ item: GaugeItem) -> ItemValue { ItemValue(item, store: store, prefs: units) }
+    private func v(_ item: GaugeItem) -> ItemValue { ItemValue(item, store: store, prefs: units, alerts: alerts) }
 
     var body: some View {
         let slots = settings.prefs.drive
@@ -262,7 +264,7 @@ private struct DipstickDriveLayout: View {
             DualReadoutTile(label: "Fuel trim",
                             top: .init(label: "STFT", valueText: stft.text),
                             bottom: .init(label: "LTFT", valueText: ltft.text),
-                            unit: "%", isStale: stft.isStale || ltft.isStale, height: tileHeight,
+                            unit: "%", isStale: stft.isStale || ltft.isStale, alert: ltft.alertLevel, height: tileHeight,
                             accessibilityText: "Fuel trim, short term \(stft.text ?? "no data"), long term \(ltft.text ?? "no data") percent")
         }
         .buttonStyle(.plain)
@@ -321,10 +323,11 @@ private struct ClusterDriveLayout: View {
 
     @EnvironmentObject private var store: GaugeStore
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var alerts: AlertCenter
 
     private var units: UnitPreferences { settings.units }
     private var glow: Bool { settings.prefs.glow }
-    private func v(_ item: GaugeItem) -> ItemValue { ItemValue(item, store: store, prefs: units) }
+    private func v(_ item: GaugeItem) -> ItemValue { ItemValue(item, store: store, prefs: units, alerts: alerts) }
 
     var body: some View {
         let slots = settings.prefs.drive

@@ -151,7 +151,7 @@ public struct ClusterDial: View {
                    with: .color(red.opacity(live ? 0.9 : 0.4)), lineWidth: max(1, s * 0.008))
 
         // Zone bands (alert thresholds), thick arcs like the tach's redline.
-        for (band, level) in zones.bands(in: range) {
+        for (band, level) in zones.bands(in: range, redSpan: 0.15) {
             var arc = Path()
             arc.addArc(center: c, radius: R * 0.885, startAngle: .degrees(angle(for: band.lowerBound)),
                        endAngle: .degrees(angle(for: band.upperBound)), clockwise: false)
@@ -329,7 +329,7 @@ public struct ClusterMiniGauge: View {
         let r = min(size.width * 0.7, size.height * 0.84)
 
         // Zone bands.
-        for (band, level) in zones.bands(in: range) {
+        for (band, level) in zones.bands(in: range, redSpan: 0.15) {
             var arc = Path()
             let a0 = angle(fraction(band.lowerBound)), a1 = angle(fraction(band.upperBound))
             arc.addArc(center: pivot, radius: r * 0.92, startAngle: .degrees(min(a0, a1)),
