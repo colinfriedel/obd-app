@@ -17,7 +17,7 @@ public enum ReadingCSV {
             value = status.system1.shortDescription
         case .text(let text):
             value = text
-        case .oxygenSensor, .number, .wideRangeOxygen:
+        case .oxygenSensor, .number, .wideRangeOxygen, .wideRangeOxygenCurrent:
             if let v = reading.value.primary {
                 let d = UnitConverter.display(v, unit: def?.unit ?? .none, prefs: prefs)
                 value = String(format: "%.3f", d.value)

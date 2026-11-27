@@ -246,6 +246,79 @@ import Testing
         #expect(events.contains { if case .pidDropped(0x05) = $0 { return true } else { return false } })
     }
 
+    @Test func answeredPIDIsNeverDropped() async {
+        // Coolant answers once, then only NO DATA: a hiccup, not an unsupported PID.
+        let responder = ScriptedResponder(["0100": ["41 00 08 00 00 00"], "0105": ["41 05 7B", "NO DATA"]])
+        let manager = ConnectionManager(transport: MockTransport(responder: responder), configuration: fastConfig())
+        await manager.setPollRequests([PollRequest(key: .pid(0x05), rate: 20)])
+        await manager.start()
+        let events = await waitFor(manager, timeout: .seconds(1.5)) { e in
+            e.contains { if case .pidDropped = $0 { return true } else { return false } }
+        }
+        await manager.stop()
+        #expect(Self.readings(events).contains { $0.pid == 0x05 })
+        #expect(!events.contains { if case .pidDropped = $0 { return true } else { return false } })
+    }
+
+    /// Like the RSX's ECU: ignores (NO DATA) a request that arrives within 55 ms of its last reply.
+    struct StrictKLine: MockResponder {
+        var minimumGap: TimeInterval = 0.055
+        var lastBusReply: TimeInterval = -1
+        mutating func reply(to command: MockCommand, elapsed: TimeInterval) -> String {
+            guard !command.isAT, !command.normalized.hasPrefix("ST") else {
+                return ScriptedResponder.defaultReply(command)
+            }
+            // An ignored request gets no reply (the adapter times out), so the bus stays quiet.
+            if lastBusReply >= 0, elapsed - lastBusReply < minimumGap { return "NO DATA" }
+            lastBusReply = elapsed
+            switch command.normalized {
+            case "0100": return "41 00 08 04 00 00"   // 05 and 0D
+            case "0105": return "41 05 7B"
+            case "010D": return "41 0D 30"
+            default: return "NO DATA"
+            }
+        }
+    }
+
+    func noDataCount(gap: Duration) async -> (noData: Int, readings: Int) {
+        var config = fastConfig()
+        config.timeouts.busRequestGap = gap
+        let logger = RawLogger(fileURL: nil, recentLimit: 10_000)
+        let manager = ConnectionManager(transport: MockTransport(responder: StrictKLine()), logger: logger,
+                                        configuration: config)
+        await manager.setPollRequests([PollRequest(key: .pid(0x05), rate: 20), PollRequest(key: .pid(0x0D), rate: 20)])
+        await manager.start()
+        let events = await waitFor(manager, timeout: .seconds(1.2)) { _ in false }
+        await manager.stop()
+        let noData = await logger.recentEntries.filter { $0.direction == .received && $0.text.contains("NO DATA") }.count
+        return (noData, Self.readings(events).count)
+    }
+
+    @Test func busGapWidensAfterMissedReplies() async {
+        // An ECU that needs 75 ms: the default 60 ms gap misses, then widens to 80 ms and stays clean.
+        var config = fastConfig()
+        config.timeouts.busRequestGap = .milliseconds(60)
+        let logger = RawLogger(fileURL: nil, recentLimit: 10_000)
+        let manager = ConnectionManager(transport: MockTransport(responder: StrictKLine(minimumGap: 0.075)),
+                                        logger: logger, configuration: config)
+        await manager.setPollRequests([PollRequest(key: .pid(0x05), rate: 20), PollRequest(key: .pid(0x0D), rate: 20)])
+        await manager.start()
+        let events = await waitFor(manager, timeout: .seconds(2.5)) { _ in false }
+        await manager.stop()
+        #expect(await manager.busRequestGap == .milliseconds(80))
+        let replies = await logger.recentEntries.filter { $0.direction == .received }
+        #expect(!replies.suffix(15).contains { $0.text.contains("NO DATA") })
+        #expect(!events.contains { if case .pidDropped = $0 { return true } else { return false } })
+    }
+
+    @Test func busGapStopsKLineNoData() async {
+        let without = await noDataCount(gap: .zero)
+        #expect(without.noData > 3)   // the bug seen on the car: every other request ignored
+        let with = await noDataCount(gap: .milliseconds(100))
+        #expect(with.noData == 0)
+        #expect(with.readings > 5)
+    }
+
     @Test func diagnosticsRequireConnection() async {
         let manager = ConnectionManager(transport: MockTransport(responder: SimulatedRSX()))
         await #expect(throws: ELMError.self) { try await manager.readDiagnostics() }

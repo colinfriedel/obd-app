@@ -102,7 +102,7 @@ final class LayoutStore: ObservableObject {
                 LiveItem(item: .longTermTrim, style: .tile),
                 LiveItem(item: .intakeAir, style: .tile),
                 LiveItem(item: .shortTermTrim, style: .sparkline),
-                LiveItem(item: .o2Upstream, style: .sparkline),
+                LiveItem(item: .o2Downstream, style: .sparkline),
             ]),
             LiveLayout(name: "Warm-up", items: [
                 LiveItem(item: .coolant, style: .sparkline),

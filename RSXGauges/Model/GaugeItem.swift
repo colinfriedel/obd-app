@@ -21,6 +21,7 @@ enum GaugeItem: Hashable, Codable, Identifiable, Sendable {
     static let fuelSystem = GaugeItem.pid(0x03)
     static let o2Upstream = GaugeItem.pid(0x14)
     static let o2Downstream = GaugeItem.pid(0x15)
+    static let airFuelUpstream = GaugeItem.pid(0x34)
 
     var id: String {
         switch self {
@@ -95,7 +96,7 @@ enum GaugeItem: Hashable, Codable, Identifiable, Sendable {
             switch p {
             case 0x06, 0x07: decimals = 1; signed = true
             case 0x14, 0x15: decimals = 2
-            case 0x24: decimals = 2
+            case 0x24, 0x34: decimals = 2
             case 0x10, 0x42: decimals = 1
             case 0x0B, 0x33: decimals = prefs.pressure == .psi ? 1 : 0
             default: decimals = 0

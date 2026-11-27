@@ -71,10 +71,13 @@ struct DialSpec {
 struct ItemArcGauge: View {
     let value: ItemValue
     var size: CGFloat = 160
+    /// Value arc held at the bottom of the range (startup animation).
+    var atRest = false
 
     var body: some View {
         // Same working range as the Cluster dials (e.g. coolant 100-260 °F), not the sensor's full span.
-        ArcGauge(value: value.number, range: DialSpec.big(for: value.item, prefs: value.prefs).range,
+        let range = DialSpec.big(for: value.item, prefs: value.prefs).range
+        ArcGauge(value: atRest && value.number != nil ? range.lowerBound : value.number, range: range,
                  valueText: value.text ?? "--",
                  label: value.item.label, unit: value.unit, size: size, isStale: value.isStale,
                  accessibilityText: value.accessibilityText)
@@ -86,6 +89,8 @@ struct ItemClusterDial: View {
     let value: ItemValue
     var size: CGFloat
     var glow: Bool
+    /// Needle held at rest (startup animation).
+    var atRest = false
 
     var body: some View {
         let spec = DialSpec.big(for: value.item, prefs: value.prefs)
@@ -93,7 +98,7 @@ struct ItemClusterDial: View {
                     minorTicksPerMajor: spec.minorTicksPerMajor, numeral: spec.numeral,
                     label: value.item.label, caption: spec.caption, readoutText: value.text,
                     readoutUnit: value.unit, size: size, glow: glow, isStale: value.isStale,
-                    accessibilityText: value.accessibilityText)
+                    needleFraction: atRest ? 0 : nil, accessibilityText: value.accessibilityText)
     }
 }
 

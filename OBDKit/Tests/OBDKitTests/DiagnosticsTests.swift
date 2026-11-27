@@ -82,7 +82,7 @@ import Testing
     }
 
     @Test func everyEntryIsAValidCode() throws {
-        let url = try #require(Bundle.module.url(forResource: "dtc_codes", withExtension: "json"))
+        let url = try #require(DTCDatabase.resourceURL)
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         let codes = (json["codes"] as! [String: Any]).keys
         for code in codes { #expect(DTC(code: code) != nil, "\(code)") }

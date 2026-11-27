@@ -44,7 +44,13 @@ public actor ConnectionManager {
         /// How often to retry when the car isn't answering (ignition off).
         public var ecuRetryInterval: Duration = .seconds(5)
         /// Consecutive NO DATA replies before a PID is dropped for the session.
+        /// Only PIDs that never answered are dropped: once a PID has returned data, a NO DATA
+        /// is a missed reply (K-line hiccup), not a sign the car doesn't have it.
         public var noDataDropThreshold = 5
+        /// When a PID that has answered before returns NO DATA, the bus gap grows by this
+        /// step (a missed reply usually means the request came too soon), up to `maxBusRequestGap`.
+        public var busGapStep: Duration = .milliseconds(20)
+        public var maxBusRequestGap: Duration = .milliseconds(160)
         /// Consecutive timeouts before assuming the car stopped answering.
         public var timeoutThreshold = 3
         public var timeouts = ELM327.Timeouts()
@@ -61,6 +67,13 @@ public actor ConnectionManager {
     private var runTask: Task<Void, Never>?
     var diagnosticsInProgress = 0
     private var noDataCounts: [UInt8: Int] = [:]
+    /// PIDs that returned data this session; these are never dropped.
+    private var answeredPIDs: Set<UInt8> = []
+    /// Misses (NO DATA from answered PIDs) since the bus gap last changed.
+    private var missesAtGap = 0
+    private var lastMiss: TimeInterval = 0
+    /// The current bus gap, which only grows within a session.
+    public private(set) var busRequestGap: Duration = .zero
     /// What the UI asked for, before filtering by supported PIDs.
     private var requestedPolls: [PollRequest] = []
 
@@ -121,6 +134,7 @@ public actor ConnectionManager {
     private func run() async {
         var backoff: Duration = .seconds(1)
         await elm.setTimeouts(config.timeouts)
+        busRequestGap = config.timeouts.busRequestGap
 
         while !Task.isCancelled {
             setState(.searching)
@@ -166,6 +180,7 @@ public actor ConnectionManager {
             await logger?.note("protocol: \(dpn ?? "?") \(dp ?? "")")
             await verifyBatteryVoltage()
             noDataCounts = [:]
+            answeredPIDs = []
             applyPollRequests()
             setState(.connected(protocolName: protocolName ?? "OBD-II"))
 
@@ -242,6 +257,7 @@ public actor ConnectionManager {
                         success = true
                     }
                     noDataCounts[pid] = 0
+                    answeredPIDs.insert(pid)
                     consecutiveTimeouts = 0
                     lastGood = Self.now()
                 case .batteryVoltage:
@@ -252,7 +268,9 @@ public actor ConnectionManager {
             } catch let error as ELMError {
                 switch error {
                 case .noData:
-                    if case .pid(let pid) = key {
+                    if case .pid(let pid) = key, answeredPIDs.contains(pid) {
+                        await noteMissedReply()
+                    } else if case .pid(let pid) = key {
                         noDataCounts[pid, default: 0] += 1
                         if noDataCounts[pid]! >= config.noDataDropThreshold {
                             scheduler.remove(key)
@@ -287,6 +305,20 @@ public actor ConnectionManager {
             }
         }
         throw CancellationError()
+    }
+
+    /// A PID that answers normally returned NO DATA: most likely the request went out too soon
+    /// after the previous reply. Two misses within 10 s widen it one step; a rare one-off
+    /// hiccup on a long drive doesn't.
+    private func noteMissedReply() async {
+        let now = Self.now()
+        missesAtGap = now - lastMiss > 10 ? 1 : missesAtGap + 1
+        lastMiss = now
+        guard missesAtGap >= 2, busRequestGap < config.maxBusRequestGap else { return }
+        missesAtGap = 0
+        busRequestGap = min(busRequestGap + config.busGapStep, config.maxBusRequestGap)
+        await elm.setBusRequestGap(busRequestGap)
+        await logger?.note("bus gap widened to \(busRequestGap.components.attoseconds / 1_000_000_000_000_000) ms after missed replies")
     }
 
     // MARK: Diagnostics

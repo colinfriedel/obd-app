@@ -57,3 +57,16 @@ share the raw log for that session and the readings CSV.
 
 Once the log is in, the next step is replaying it through `MockTransport` in the tests, so every
 decoder is checked against your car's real bytes.
+
+## Results (Nov 27, 2026)
+
+| Question | Answer |
+| --- | --- |
+| Protocol | ISO 9141-2 (`ATDPN` A3) |
+| Supported PIDs | 01 03 04 05 06 07 0B 0C 0D 0E 0F 11 13 15 1C 34 |
+| Battery from `ATRV` | Works: 14.2-14.6 V running |
+| O2 | Wide-range air-fuel sensor upstream (PID 34, lambda + current), narrowband downstream (PID 15). No PID 14. |
+| VIN (Mode 09) | Not supported |
+| K-line timing | ~105 ms per request. The ECU ignores a request sent right after its reply, so the adapter waits 60 ms between requests and widens that if replies get missed. |
+
+The raw logs are in `OBDKit/Tests/OBDKitTests/Fixtures`; `RealCarLogTests` decodes and replays them.

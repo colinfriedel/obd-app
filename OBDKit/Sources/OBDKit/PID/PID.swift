@@ -7,6 +7,8 @@ public enum PIDValue: Sendable, Equatable {
     case oxygenSensor(volts: Double, trim: Double?)
     /// Wide-range O2 (PIDs 24-2B): equivalence ratio (lambda) and sensor volts.
     case wideRangeOxygen(lambda: Double, volts: Double)
+    /// Wide-range O2, current type (PIDs 34-3B): equivalence ratio (lambda) and sensor current.
+    case wideRangeOxygenCurrent(lambda: Double, milliamps: Double)
     case fuelSystem(FuelSystemStatus)
     case text(String)
 
@@ -15,7 +17,7 @@ public enum PIDValue: Sendable, Equatable {
         switch self {
         case .number(let v): return v
         case .oxygenSensor(let volts, _): return volts
-        case .wideRangeOxygen(let lambda, _): return lambda
+        case .wideRangeOxygen(let lambda, _), .wideRangeOxygenCurrent(let lambda, _): return lambda
         case .fuelSystem, .text: return nil
         }
     }

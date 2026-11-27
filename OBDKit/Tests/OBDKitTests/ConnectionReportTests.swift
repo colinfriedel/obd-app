@@ -26,6 +26,7 @@ import Testing
         #expect(ConnectionReport.o2Format(for: [0x05, 0x24]) == .wideRange)
         #expect(ConnectionReport.o2Format(for: [0x34]) == .wideRange)
         #expect(ConnectionReport.o2Format(for: [0x14, 0x24]) == .both)
+        #expect(ConnectionReport.o2Format(for: [0x13, 0x15, 0x34]) == .wideRange)   // the RSX
         #expect(ConnectionReport.o2Format(for: [0x05]) == .notReported)
     }
 

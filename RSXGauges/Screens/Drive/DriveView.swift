@@ -14,6 +14,11 @@ struct DriveView: View {
     @State private var editing = false
     @State private var controlsVisible = false
     @State private var hideControlsTask: Task<Void, Never>?
+    /// Startup animation: the screen comes up dim with needles at rest, then lights up
+    /// and the needles rise to their readings, every time Drive opens.
+    /// How many gauges have lit up so far in the startup sequence (Int.max = all).
+    @State private var litCount = 0
+    @State private var introTask: Task<Void, Never>?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     private var prefs: Preferences { settings.prefs }
@@ -21,7 +26,7 @@ struct DriveView: View {
     /// Items this screen polls, in priority order (Tier 1 first).
     private func demand(landscape: Bool) -> [GaugeItem] {
         let slots = prefs.drive
-        var items = [slots.bigLeft, slots.bigRight, .shortTermTrim, .longTermTrim, .o2Upstream,
+        var items = [slots.bigLeft, slots.bigRight, .shortTermTrim, .longTermTrim, store.mixtureItem,
                      prefs.throttleShowsLoad ? .load : .throttle]
         switch prefs.driveTheme {
         case .cluster: items += [slots.smallLeft, slots.smallRight]
@@ -44,11 +49,12 @@ struct DriveView: View {
                 Group {
                     switch prefs.driveTheme {
                     case .cluster:
-                        ClusterDriveLayout(landscape: landscape, size: geo.size, insets: geo.safeAreaInsets,
-                                           onSelect: { detail = $0 },
+                        ClusterDriveLayout(landscape: landscape, size: geo.size, litCount: litCount,
+                                           insets: geo.safeAreaInsets, onSelect: { detail = $0 },
                                            onEdit: { editing = true })
                     case .dipstick:
-                        DipstickDriveLayout(landscape: landscape, size: geo.size, onSelect: { detail = $0 },
+                        DipstickDriveLayout(landscape: landscape, size: geo.size, litCount: litCount,
+                                            onSelect: { detail = $0 },
                                             onEdit: { editing = true })
                     }
                 }
@@ -72,11 +78,13 @@ struct DriveView: View {
             UIApplication.shared.isIdleTimerDisabled = prefs.keepAwake
             // Drive is always landscape, even with the phone's orientation lock on.
             Orientation.landscape()
+            playIntro()
         }
         .onChange(of: prefs.keepAwake) { UIApplication.shared.isIdleTimerDisabled = $0 }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             hideControlsTask?.cancel()
+            introTask?.cancel()
             store.clearDemand(for: "drive")
         }
         .sheet(item: $detail) { item in
@@ -123,6 +131,26 @@ struct DriveView: View {
         .accessibilityLabel(label)
     }
 
+    /// Startup sequence, every time Drive opens: everything starts dim, then each gauge lights
+    /// up in turn (big dials first, needles rising as they light), like a dash at key-on.
+    private func playIntro() {
+        litCount = 0
+        introTask?.cancel()
+        introTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))   // let the rotation settle
+            for step in 1...Self.introSteps {
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(response: 0.7, dampingFraction: 0.62)) { litCount = step }
+                try? await Task.sleep(for: .milliseconds(step <= 2 ? 260 : 160))
+            }
+            guard !Task.isCancelled else { return }
+            litCount = .max
+        }
+    }
+
+    /// Number of gauges in the light-up order (both themes use 8).
+    private static let introSteps = 8
+
     private func revealControls() {
         withAnimation(.easeOut(duration: 0.15)) { controlsVisible = true }
         hideControlsTask?.cancel()
@@ -134,11 +162,18 @@ struct DriveView: View {
     }
 }
 
+extension View {
+    /// Dim until this gauge's turn in the startup sequence.
+    fileprivate func introLit(_ lit: Bool) -> some View { opacity(lit ? 1 : 0.28) }
+}
+
 // MARK: - Dipstick theme
 
 private struct DipstickDriveLayout: View {
     let landscape: Bool
     let size: CGSize
+    /// Startup sequence: gauges with an order below this are lit.
+    var litCount = Int.max
     let onSelect: (GaugeItem) -> Void
     let onEdit: () -> Void
 
@@ -153,23 +188,24 @@ private struct DipstickDriveLayout: View {
         if landscape {
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 10) {
-                    ConnectionStatusView(state: store.state, isSimulated: store.isSimulated)
+                    DriveStatus(state: store.state, isSimulated: store.isSimulated)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Spacer(minLength: 0)
                     HStack(spacing: 12) {
-                        gauge(slots.bigLeft, size: gaugeSize)
-                        gauge(slots.bigRight, size: gaugeSize)
+                        gauge(slots.bigLeft, size: gaugeSize, order: 0)
+                        gauge(slots.bigRight, size: gaugeSize, order: 1)
                     }
                     Spacer(minLength: 0)
                     footer
                 }
                 .frame(maxWidth: size.width * 0.48)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-                    fuelTrimTile
-                    tile(.o2Upstream)
-                    tile(.intakeAir)
-                    throttleTile
-                    tile(.load)
-                    tile(.fuelSystem)
+                    fuelTrimTile.introLit(litCount > 2)
+                    tile(store.mixtureItem, order: 3)
+                    tile(.intakeAir, order: 4)
+                    throttleTile.introLit(litCount > 5)
+                    tile(.load, order: 6)
+                    tile(.fuelSystem, order: 7)
                 }
             }
             .padding(.horizontal, 16)
@@ -177,18 +213,19 @@ private struct DipstickDriveLayout: View {
         } else {
             ScrollView {
                 VStack(spacing: 14) {
-                    ConnectionStatusView(state: store.state, isSimulated: store.isSimulated)
+                    DriveStatus(state: store.state, isSimulated: store.isSimulated)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     ConnectionDetail(state: store.state)
                     HStack(spacing: 12) {
-                        gauge(slots.bigLeft, size: gaugeSize)
-                        gauge(slots.bigRight, size: gaugeSize)
+                        gauge(slots.bigLeft, size: gaugeSize, order: 0)
+                        gauge(slots.bigRight, size: gaugeSize, order: 1)
                     }
                     .frame(maxWidth: .infinity)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-                        fuelTrimTile
-                        tile(.o2Upstream)
-                        tile(.intakeAir)
-                        throttleTile
+                        fuelTrimTile.introLit(litCount > 2)
+                        tile(store.mixtureItem, order: 3)
+                        tile(.intakeAir, order: 4)
+                        throttleTile.introLit(litCount > 5)
                     }
                     footer
                 }
@@ -205,17 +242,18 @@ private struct DipstickDriveLayout: View {
     private var tileHeight: CGFloat { landscape ? max(92, (size.height - 16 - 20) / 3) : 92 }
     private var tileValueSize: CGFloat { landscape ? 38 : 30 }
 
-    private func gauge(_ item: GaugeItem, size: CGFloat) -> some View {
-        Button { onSelect(item) } label: { ItemArcGauge(value: v(item), size: size) }
+    private func gauge(_ item: GaugeItem, size: CGFloat, order: Int) -> some View {
+        Button { onSelect(item) } label: { ItemArcGauge(value: v(item), size: size, atRest: litCount <= order) }
             .buttonStyle(.plain)
             .accessibilityHint("Shows trip minimum, maximum and the last minute")
     }
 
-    private func tile(_ item: GaugeItem) -> some View {
+    private func tile(_ item: GaugeItem, order: Int) -> some View {
         Button { onSelect(item) } label: {
             ItemTile(value: v(item), height: tileHeight, valueSize: tileValueSize)
         }
         .buttonStyle(.plain)
+        .introLit(litCount > order)
     }
 
     private var fuelTrimTile: some View {
@@ -273,6 +311,8 @@ func tripDistance(_ km: Double, _ units: UnitPreferences) -> String {
 private struct ClusterDriveLayout: View {
     let landscape: Bool
     let size: CGSize
+    /// Startup sequence: gauges with an order below this are lit.
+    var litCount = Int.max
     /// Safe-area insets: in landscape the small gauges extend into the side insets (the screen
     /// corners are free; the Dynamic Island is mid-height), leaving more width for the big dials.
     var insets = EdgeInsets()
@@ -289,51 +329,63 @@ private struct ClusterDriveLayout: View {
     var body: some View {
         let slots = settings.prefs.drive
         if landscape {
-            ZStack(alignment: .bottom) {
+            ZStack {
+                // Big dials across the full width, right under the status line.
                 VStack(spacing: 0) {
-                    ConnectionStatusView(state: store.state, isSimulated: store.isSimulated, cluster: true)
-                        .padding(.horizontal, 12)
+                    Color.clear.frame(height: Self.statusHeight)
                     HStack(spacing: Self.landscapeGap) {
-                        dial(slots.bigLeft)
+                        dial(slots.bigLeft, order: 0)
                         readoutColumn.frame(width: Self.readoutColumnWidth)
-                        dial(slots.bigRight)
+                        dial(slots.bigRight, order: 1)
                     }
-                    .frame(maxHeight: .infinity)
-                }
-                // Small gauges low in the screen corners, outside the dials, like the real cluster.
-                HStack(alignment: .bottom) {
-                    mini(slots.smallLeft, side: .left, width: miniWidth)
+                    .frame(height: dialSize)
                     Spacer(minLength: 0)
-                    mini(slots.smallRight, side: .right, width: miniWidth)
                 }
-                .padding(.horizontal, Self.cornerMargin)
-                .ignoresSafeArea(.container, edges: .horizontal)
+                // Small gauges low in the screen corners, like the real cluster's temp and fuel
+                // gauges, with the trip LCD between them. They use the side and bottom insets
+                // (the Dynamic Island is mid-height and the home indicator is hidden on Drive).
+                VStack {
+                    Spacer(minLength: 0)
+                    HStack(alignment: .bottom) {
+                        mini(slots.smallLeft, side: .left, width: miniWidth).introLit(litCount > 5)
+                        Spacer(minLength: 0)
+                        tripReadout.introLit(litCount > 7)
+                        Spacer(minLength: 0)
+                        mini(slots.smallRight, side: .right, width: miniWidth).introLit(litCount > 6)
+                    }
+                    .padding(.horizontal, cornerMargin)
+                    .padding(.bottom, bottomMargin)
+                }
+                .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+                // Status floats top-center, in the gap between the dial tops. Only shown when it
+                // matters (or DEMO), so normally the screen is gauges only.
+                VStack {
+                    DriveStatus(state: store.state, isSimulated: store.isSimulated, cluster: true)
+                        .fixedSize()
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 4)
+                    Spacer(minLength: 0)
+                }
             }
-            .padding(.vertical, 4)
         } else {
             VStack(spacing: 10) {
-                ConnectionStatusView(state: store.state, isSimulated: store.isSimulated, cluster: true)
+                DriveStatus(state: store.state, isSimulated: store.isSimulated, cluster: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 ConnectionDetail(state: store.state)
                 Spacer(minLength: 0)
                 HStack(spacing: 10) {
-                    dial(slots.bigLeft)
-                    dial(slots.bigRight)
+                    dial(slots.bigLeft, order: 0)
+                    dial(slots.bigRight, order: 1)
                 }
                 Spacer(minLength: 0)
                 readoutRow
                 Spacer(minLength: 0)
                 HStack(alignment: .bottom) {
-                    mini(slots.smallLeft, side: .left, width: miniWidth)
+                    mini(slots.smallLeft, side: .left, width: miniWidth).introLit(litCount > 5)
                     Spacer(minLength: 4)
-                    VStack(spacing: 2) {
-                        clusterLabel("Trip")
-                        ClusterReadout(text: tripDigits, digits: 5, size: 20, isLive: store.isLive, glow: glow)
-                        clusterLabel(units.speed == .milesPerHour ? "mi" : "km")
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Trip distance \(tripDistance(store.tripDistanceKm, units))")
+                    tripReadout.introLit(litCount > 7)
                     Spacer(minLength: 4)
-                    mini(slots.smallRight, side: .right, width: miniWidth)
+                    mini(slots.smallRight, side: .right, width: miniWidth).introLit(litCount > 6)
                 }
                 Spacer(minLength: 0)
                 footer
@@ -345,27 +397,47 @@ private struct ClusterDriveLayout: View {
 
     private static let readoutColumnWidth: CGFloat = 88
     private static let landscapeGap: CGFloat = 12
-    private static let cornerMargin: CGFloat = 10
+    /// Small top margin above the dials (the status no longer takes a row).
+    private static let statusHeight: CGFloat = 6
 
+    /// Height of a small gauge: its arc (0.62 × width) plus the label/readout line.
+    private var miniHeight: CGFloat { miniWidth * 0.62 + 26 }
+
+    /// Landscape: as big as fits between the status line and the corner gauges, and across the width.
     private var dialSize: CGFloat {
         guard landscape else { return min(200, (size.width - 42) / 2) }
-        let fullWidth = size.width + insets.leading + insets.trailing
-        // Dials must clear the corner gauges and stay inside the safe area, and fit under the status line.
-        let clearOfMinis = (fullWidth - 2 * (miniWidth + Self.cornerMargin) - Self.readoutColumnWidth
-                            - 2 * Self.landscapeGap - 12) / 2
-        let insideSafeArea = (size.width - Self.readoutColumnWidth - 2 * Self.landscapeGap) / 2
-        let byHeight = size.height - 40
-        return max(120, min(clearOfMinis, insideSafeArea, byHeight))
+        let byHeight = size.height + insets.bottom - Self.statusHeight - miniHeight - bottomMargin
+        let byWidth = (size.width - Self.readoutColumnWidth - 2 * Self.landscapeGap) / 2
+        return max(120, min(byHeight, byWidth))
     }
 
-    private var miniWidth: CGFloat { landscape ? 104 : min(150, (size.width - 32) * 0.38) }
+    private var miniWidth: CGFloat { landscape ? 100 : min(150, (size.width - 32) * 0.38) }
+
+    /// Distance of the corner gauges from the screen edges. Phones with insets (Face ID models)
+    /// have strongly rounded display corners, so keep text clear of the curve; square-cornered
+    /// phones like the iPhone 8 have no insets and use the small fixed margin.
+    private var cornerMargin: CGFloat { max(10, max(insets.leading, insets.trailing) * 0.5) }
+    private var bottomMargin: CGFloat { max(4, insets.bottom * 0.7) }
+
+    private var tripReadout: some View {
+        VStack(spacing: 2) {
+            clusterLabel("Trip")
+            ClusterReadout(text: tripDigits, digits: 5, size: 20, isLive: store.isLive, glow: glow)
+            clusterLabel(units.speed == .milesPerHour ? "mi" : "km")
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Trip distance \(tripDistance(store.tripDistanceKm, units))")
+    }
 
     private var tripDigits: String {
         String(format: "%.1f", UnitConverter.display(store.tripDistanceKm, unit: .kilometers, prefs: units).value)
     }
 
-    private func dial(_ item: GaugeItem) -> some View {
-        Button { onSelect(item) } label: { ItemClusterDial(value: v(item), size: dialSize, glow: glow) }
+    private func dial(_ item: GaugeItem, order: Int) -> some View {
+        Button { onSelect(item) } label: {
+            ItemClusterDial(value: v(item), size: dialSize, glow: glow, atRest: litCount <= order)
+        }
+        .introLit(litCount > order)
             .buttonStyle(.plain)
             .accessibilityHint("Shows trip minimum, maximum and the last minute")
     }
@@ -378,22 +450,24 @@ private struct ClusterDriveLayout: View {
     /// The indicator row between the dials: the Tier 1 items without a gauge of their own.
     private var readoutItems: [GaugeItem] {
         let slots = settings.prefs.drive.all
-        let candidates: [GaugeItem] = [.shortTermTrim, .longTermTrim, .o2Upstream,
+        let candidates: [GaugeItem] = [.shortTermTrim, .longTermTrim, store.mixtureItem,
                                        settings.prefs.throttleShowsLoad ? .load : .throttle]
         return Array(candidates.filter { !slots.contains($0) }.prefix(3))
     }
 
     private var readoutRow: some View {
         HStack(spacing: 0) {
-            ForEach(readoutItems, id: \.self) { item in
-                readout(item).frame(maxWidth: .infinity)
+            ForEach(Array(readoutItems.enumerated()), id: \.element) { index, item in
+                readout(item).frame(maxWidth: .infinity).introLit(litCount > 2 + index)
             }
         }
     }
 
     private var readoutColumn: some View {
-        VStack(spacing: 14) {
-            ForEach(readoutItems, id: \.self) { readout($0) }
+        VStack(spacing: max(14, dialSize * 0.08)) {
+            ForEach(Array(readoutItems.enumerated()), id: \.element) { index, item in
+                readout(item).introLit(litCount > 2 + index)
+            }
         }
     }
 

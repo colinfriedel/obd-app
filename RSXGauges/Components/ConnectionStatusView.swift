@@ -37,17 +37,7 @@ struct ConnectionStatusView: View {
             } else {
                 StatusLine(status: c.tone, text: c.text.uppercased(), icon: c.icon)
             }
-            if isSimulated {
-                Text("DEMO")
-                    .font(.dipstick(9, .semibold, relativeTo: .caption2))
-                    .tracking(1.5)
-                    .foregroundStyle(cluster ? ClusterTheme.amber : Theme.amber)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .overlay(RoundedRectangle(cornerRadius: 4)
-                        .strokeBorder(cluster ? ClusterTheme.amber : Theme.amber, lineWidth: 1))
-                    .accessibilityLabel("Demo mode, simulated data")
-            }
+            if isSimulated { DemoBadge(cluster: cluster) }
             Spacer(minLength: 0)
         }
     }
@@ -55,6 +45,40 @@ struct ConnectionStatusView: View {
     private func clusterIconColor(_ tone: StatusTone) -> Color {
         if case .connected = state { return ClusterTheme.green }
         return tone == .caution ? ClusterTheme.amber : ClusterTheme.red
+    }
+}
+
+/// Marks simulated data so it's never mistaken for the car.
+struct DemoBadge: View {
+    var cluster = false
+
+    var body: some View {
+        Text("DEMO")
+            .font(.dipstick(9, .semibold, relativeTo: .caption2))
+            .tracking(1.5)
+            .foregroundStyle(cluster ? ClusterTheme.amber : Theme.amber)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: 4)
+                .strokeBorder(cluster ? ClusterTheme.amber : Theme.amber, lineWidth: 1))
+            .accessibilityLabel("Demo mode, simulated data")
+    }
+}
+
+/// Drive's status: nothing when connected to the car (gauges only), a DEMO tag in demo mode,
+/// and the full status line whenever something needs attention (searching, ignition off,
+/// stale data, disconnected).
+struct DriveStatus: View {
+    let state: ConnectionState
+    let isSimulated: Bool
+    var cluster = false
+
+    var body: some View {
+        if state.isLive {
+            if isSimulated { DemoBadge(cluster: cluster) }
+        } else {
+            ConnectionStatusView(state: state, isSimulated: isSimulated, cluster: cluster)
+        }
     }
 }
 

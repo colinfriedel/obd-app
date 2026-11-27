@@ -121,6 +121,14 @@ public enum PIDRegistry {
                       explanation: "Outside air pressure. About 101 kPa at sea level, lower at altitude.") {
             .number(a($0))
         },
+        PIDDefinition(code: 0x34, name: "Air-fuel sensor, upstream (B1S1)", shortName: "A/F UP", unit: .ratio, dataBytes: 4,
+                      gaugeRange: 0.5...1.5, tier: .driveAlways, pollClass: .fast,
+                      explanation: "The RSX's upstream air-fuel sensor (before the catalytic converter), reported as lambda: 1.00 is the ideal mixture, below 1 is rich, above 1 is lean. It hovers close to 1.00 when warm and cruising, drops below 1 under hard acceleration, and goes very lean when coasting with fuel cut. With the engine off it reads about 2.00, which means no reading.") { d in
+            // J1979: lambda = (A*256+B) * 2/65536; current = (C*256+D)/256 - 128 mA.
+            let lambda = (Double(d[0]) * 256 + Double(d[1])) * 2 / 65536
+            let milliamps = (Double(d[2]) * 256 + Double(d[3])) / 256 - 128
+            return .wideRangeOxygenCurrent(lambda: lambda, milliamps: milliamps)
+        },
         PIDDefinition(code: 0x42, name: "Control module voltage", shortName: "ECU VOLTS", unit: .volts, dataBytes: 2,
                       gaugeRange: 10...16, tier: .diagnostic, pollClass: .slow,
                       explanation: "Supply voltage as the engine computer sees it. Battery voltage on the Drive screen comes from the adapter instead, which costs no K-line time.") {

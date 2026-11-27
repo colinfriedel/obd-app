@@ -73,6 +73,9 @@ public struct ClusterDial: View {
     var size: CGFloat
     var glow: Bool
     var isStale: Bool
+    /// When set, the needle points at this fraction of the sweep (0 = rest) instead of the value.
+    /// Used for the startup animation: needles start at rest, then rise to their readings.
+    var needleFraction: Double?
     let accessibilityText: String
 
     /// - Parameters:
@@ -82,7 +85,7 @@ public struct ClusterDial: View {
     public init(value: Double?, range: ClosedRange<Double>, majorStep: Double, minorTicksPerMajor: Int = 4,
                 numeral: @escaping (Double) -> String, label: String, caption: String,
                 readoutText: String?, readoutUnit: String, zones: GaugeZones = .none, size: CGFloat = 170,
-                glow: Bool = false, isStale: Bool = false, accessibilityText: String) {
+                glow: Bool = false, isStale: Bool = false, needleFraction: Double? = nil, accessibilityText: String) {
         self.value = value
         self.range = range
         self.majorStep = majorStep
@@ -96,6 +99,7 @@ public struct ClusterDial: View {
         self.size = size
         self.glow = glow
         self.isStale = isStale
+        self.needleFraction = needleFraction
         self.accessibilityText = accessibilityText
     }
 
@@ -103,6 +107,11 @@ public struct ClusterDial: View {
         let span = range.upperBound - range.lowerBound
         let f = span > 0 ? min(max((v - range.lowerBound) / span, 0), 1) : 0
         return ClusterTheme.startAngle + ClusterTheme.sweep * f
+    }
+
+    private var needleAngle: Double {
+        if let f = needleFraction { return ClusterTheme.startAngle + ClusterTheme.sweep * min(max(f, 0), 1) }
+        return value.map { angle(for: $0) } ?? ClusterTheme.startAngle
     }
 
     public var body: some View {
@@ -113,10 +122,10 @@ public struct ClusterDial: View {
             }
             .clusterGlow(glow && live)
 
-            if let value {
+            if value != nil || needleFraction != nil {
                 ClusterNeedle(baseWidth: size * 0.026, tipWidth: size * 0.006, length: size / 2 * 0.86)
                     .fill(live ? ClusterTheme.red : ClusterTheme.redDim)
-                    .rotationEffect(.degrees(angle(for: value)))
+                    .rotationEffect(.degrees(needleAngle))
                     .animation(.spring(response: 0.25, dampingFraction: 0.82), value: value)
                     .clusterGlow(glow && live)
             }

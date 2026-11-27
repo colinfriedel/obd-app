@@ -68,6 +68,11 @@ import Testing
     @Test func wideRangeO2() {
         // lambda = 2/65536 * 0x8000 = 1.0; volts = 8/65536 * 0x4000 = 2.0
         #expect(value([0x41, 0x24, 0x80, 0x00, 0x40, 0x00]) == .wideRangeOxygen(lambda: 1.0, volts: 2.0))
+        // PID 34, current type: lambda 1.0 at 0 mA; and the engine-off reply seen on the RSX.
+        #expect(value([0x41, 0x34, 0x80, 0x00, 0x80, 0x00]) == .wideRangeOxygenCurrent(lambda: 1.0, milliamps: 0))
+        #expect(value([0x41, 0x34, 0x73, 0x33, 0x7F, 0x80]) == .wideRangeOxygenCurrent(lambda: Double(0x7333) * 2 / 65536, milliamps: -0.5))
+        let engineOff = value([0x41, 0x34, 0xFF, 0xFF, 0x00, 0x00])
+        #expect(engineOff?.primary.map { $0 > 1.99 } == true)
     }
 
     @Test func fuelSystemStatus() {
@@ -112,7 +117,7 @@ import Testing
 
     @Test func everyRegisteredPIDHasATest() {
         let tested: Set<UInt8> = [0x03, 0x04, 0x05, 0x06, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11,
-                                  0x13, 0x14, 0x15, 0x1C, 0x1F, 0x21, 0x24, 0x31, 0x33, 0x42]
+                                  0x13, 0x14, 0x15, 0x1C, 0x1F, 0x21, 0x24, 0x31, 0x33, 0x34, 0x42]
         #expect(Set(PIDRegistry.all.map(\.code)) == tested)
     }
 

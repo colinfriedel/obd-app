@@ -90,6 +90,7 @@ final class GaugeStore: ObservableObject {
         let manager = ConnectionManager(transport: transport, logger: logger)
         self.manager = manager
         resetTrip()
+        readingsLog = []   // the CSV covers this session only, never demo data mixed with the car
         eventsTask = Task { [weak self] in
             for await event in manager.events {
                 self?.handle(event)
@@ -169,6 +170,12 @@ final class GaugeStore: ObservableObject {
             }
             lastSpeedSample = (n, time)
         }
+    }
+
+    /// Drive's mixture reading: the upstream air-fuel sensor (PID 34) when the car reports it,
+    /// as the RSX does, otherwise the downstream O2 sensor.
+    var mixtureItem: GaugeItem {
+        supported.contains(0x34) ? .airFuelUpstream : .o2Downstream
     }
 
     func resetTrip() {

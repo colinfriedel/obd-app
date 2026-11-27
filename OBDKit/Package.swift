@@ -14,7 +14,8 @@ let package = Package(
         ),
         .testTarget(
             name: "OBDKitTests",
-            dependencies: ["OBDKit"]
+            dependencies: ["OBDKit"],
+            resources: [.copy("Fixtures")]
         ),
     ]
 )

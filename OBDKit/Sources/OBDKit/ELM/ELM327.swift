@@ -46,6 +46,12 @@ public actor ELM327 {
         public var command: Duration = .seconds(2)
         public var busInit: Duration = .seconds(12)
         public var clearCodes: Duration = .seconds(6)
+        /// Quiet time on the bus between the car's reply and the next car request.
+        /// K-line ECUs ignore a request that arrives too soon after their last reply
+        /// (ISO 9141 P3min is 55 ms). On the RSX, without this every other request
+        /// came back NO DATA. AT commands don't touch the bus and skip the wait.
+        /// 60 ms measured clean on the RSX; ``ConnectionManager`` widens it if misses come back.
+        public var busRequestGap: Duration = .milliseconds(60)
         public init() {}
     }
 
@@ -60,6 +66,8 @@ public actor ELM327 {
     private var receiveTask: Task<Void, Never>?
     private var lockHeld = false
     private var lockQueue: [CheckedContinuation<Void, Never>] = []
+    /// When the last car request finished (reply or NO DATA), for ``Timeouts/busRequestGap``.
+    private var lastBusReply: ContinuousClock.Instant?
 
     public private(set) var isOpen = false
 
@@ -69,6 +77,7 @@ public actor ELM327 {
     }
 
     public func setTimeouts(_ t: Timeouts) { timeouts = t }
+    public func setBusRequestGap(_ gap: Duration) { timeouts.busRequestGap = gap }
 
     // MARK: Link
 
@@ -142,6 +151,13 @@ public actor ELM327 {
         defer { release() }
         guard isOpen else { throw TransportError.disconnected }
 
+        let usesBus = Self.usesBus(command)
+        if usesBus, let last = lastBusReply {
+            let ready = last + timeouts.busRequestGap
+            if ready > .now { try await Task.sleep(until: ready, clock: .continuous) }
+        }
+        defer { if usesBus { lastBusReply = .now } }
+
         completed = nil
         buffer = ""
         await logger?.sent(command)
@@ -159,6 +175,12 @@ public actor ELM327 {
             await logger?.note("\(command): \(error)")
             throw error
         }
+    }
+
+    /// OBD requests go out on the car's bus; AT/ST commands are answered by the adapter.
+    static func usesBus(_ command: String) -> Bool {
+        let c = command.uppercased()
+        return !c.hasPrefix("AT") && !c.hasPrefix("ST")
     }
 
     private func awaitPrompt(timeout: Duration) async throws -> String {

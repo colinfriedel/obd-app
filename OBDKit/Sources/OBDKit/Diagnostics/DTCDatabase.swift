@@ -29,8 +29,11 @@ public struct DTCDatabase: Sendable {
 
     private let entries: [String: Entry]
 
+    /// The bundled code list.
+    static var resourceURL: URL? { Bundle.module.url(forResource: "dtc_codes", withExtension: "json") }
+
     public static let shared: DTCDatabase = {
-        guard let url = Bundle.module.url(forResource: "dtc_codes", withExtension: "json"),
+        guard let url = resourceURL,
               let data = try? Data(contentsOf: url),
               let db = try? DTCDatabase(json: data) else {
             assertionFailure("dtc_codes.json missing or invalid")

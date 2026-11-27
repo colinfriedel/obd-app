@@ -268,7 +268,7 @@ struct ConnectionReportView: View {
         switch reading.value {
         case .fuelSystem(let s): return s.system1.shortDescription
         case .text(let t): return t
-        case .wideRangeOxygen(let lambda, _): return String(format: "λ %.3f", lambda)
+        case .wideRangeOxygen(let lambda, _), .wideRangeOxygenCurrent(let lambda, _): return String(format: "λ %.3f", lambda)
         default:
             guard let n = reading.value.primary else { return "—" }
             return item.text(native: n, settings.units) + " " + item.unitSymbol(settings.units)

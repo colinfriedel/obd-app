@@ -16,7 +16,7 @@ public struct ConnectionReport: Sendable {
         public var description: String {
             switch self {
             case .narrowband: "Narrowband (PIDs 14-1B): the standard decoder applies."
-            case .wideRange: "Wide-range air-fuel sensor (PIDs 24-2B / 34-3B): use the lambda decoder for Drive."
+            case .wideRange: "Wide-range air-fuel sensor upstream (PIDs 24-2B / 34-3B): Drive shows it as lambda."
             case .both: "Both narrowband and wide-range PIDs answered: compare the raw samples below."
             case .notReported: "No O2 sensor PIDs answered."
             }
@@ -93,6 +93,7 @@ public struct ConnectionReport: Sendable {
         case .number(let v): String(format: "%.2f", v)
         case .oxygenSensor(let volts, let trim): String(format: "%.3f V", volts) + (trim.map { String(format: ", trim %+.1f %%", $0) } ?? ", trim unused")
         case .wideRangeOxygen(let lambda, let volts): String(format: "lambda %.3f, %.3f V", lambda, volts)
+        case .wideRangeOxygenCurrent(let lambda, let ma): String(format: "lambda %.3f, %.2f mA", lambda, ma)
         case .fuelSystem(let s): s.system1.description
         case .text(let t): t
         }
@@ -100,6 +101,11 @@ public struct ConnectionReport: Sendable {
 
     /// Picks the O2 format from the supported set.
     static func o2Format(for supported: Set<UInt8>) -> O2Format {
+        // What matters for Drive is the upstream sensor (S1). A wide-range upstream with a
+        // narrowband downstream (PIDs 34 + 15 on the RSX) is a wide-range car.
+        let narrowUp = !supported.isDisjoint(with: [0x14, 0x18])
+        let wideUp = !supported.isDisjoint(with: [0x24, 0x28, 0x34, 0x38])
+        if wideUp && !narrowUp { return .wideRange }
         let narrow = !supported.isDisjoint(with: Set(UInt8(0x14)...UInt8(0x1B)))
         let wide = !supported.isDisjoint(with: Set(UInt8(0x24)...UInt8(0x2B)).union(Set(UInt8(0x34)...UInt8(0x3B))))
         switch (narrow, wide) {
