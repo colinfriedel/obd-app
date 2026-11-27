@@ -41,6 +41,10 @@ struct SettingsView: View {
                     toggleRow("Keep screen awake", "While Drive is showing", $settings.prefs.keepAwake)
                     FormDivider()
                     toggleRow("Turn sideways for Drive", "Works with orientation lock on. Drive is also on the tab bar.", $settings.prefs.rotateToDrive)
+                    FormDivider()
+                    toggleRow("Gauges on CarPlay and Lock Screen",
+                              "Drive's two big dials as a Live Activity while connected. On CarPlay (iOS 26) it's on the Dashboard; long-press it there or in Settings to manage.",
+                              $settings.prefs.liveActivity)
                 }
 
                 section("Appearance") {

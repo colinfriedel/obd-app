@@ -29,7 +29,10 @@ struct AlertBannerView: View {
     var compact = false
 
     private var isAlert: Bool { banner.level == .alert }
-    private var color: Color { isAlert ? Theme.red : Theme.amber }
+    /// On Drive (Cluster theme) everything is red on black like the real cluster; caution and
+    /// alert differ by icon and the CAUTION/ALERT tag. Elsewhere, Dipstick amber and red.
+    private var color: Color { compact ? ClusterTheme.red : (isAlert ? Theme.red : Theme.amber) }
+    private var fill: Color { compact ? .black : (isAlert ? Theme.redPillFill : Theme.amberPillFill) }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -43,7 +46,7 @@ struct AlertBannerView: View {
                     .foregroundStyle(color)
                 Text(banner.detail)
                     .font(.dipstick(compact ? 11 : 12, relativeTo: .caption))
-                    .foregroundStyle(Theme.text)
+                    .foregroundStyle(compact ? ClusterTheme.red.opacity(0.8) : Theme.text)
                     .lineLimit(compact ? 1 : 2)
             }
             Spacer(minLength: 0)
@@ -57,7 +60,7 @@ struct AlertBannerView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, compact ? 7 : 10)
-        .background(Capsule().fill(isAlert ? Theme.redPillFill : Theme.amberPillFill))
+        .background(Capsule().fill(fill))
         .overlay(Capsule().strokeBorder(color.opacity(0.7), lineWidth: 1))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(isAlert ? "Alert" : "Caution"): \(banner.title), \(banner.detail)")

@@ -54,13 +54,15 @@ struct Preferences: Equatable {
     /// The Throttle tile shows engine load instead (tap toggles).
     var throttleShowsLoad = false
     var drive = DriveSlots()
+    /// Drive's two big dials as a Live Activity: CarPlay Dashboard (iOS 26), Lock Screen, Dynamic Island.
+    var liveActivity = true
 }
 
 // Decodes field by field so preferences saved by an older build (missing newer keys) still load.
 extension Preferences: Codable {
     private enum CodingKeys: String, CodingKey {
         case units, driveTheme, appearance, glow, brightness, autoDim, nightBrightness, keepAwake
-        case rotateToDrive, demoMode, adapterID, adapterName, throttleShowsLoad, drive
+        case rotateToDrive, demoMode, adapterID, adapterName, throttleShowsLoad, drive, liveActivity
     }
 
     init(from decoder: Decoder) throws {
@@ -80,6 +82,7 @@ extension Preferences: Codable {
         adapterName = try c.decodeIfPresent(String.self, forKey: .adapterName)
         throttleShowsLoad = try c.decodeIfPresent(Bool.self, forKey: .throttleShowsLoad) ?? d.throttleShowsLoad
         drive = try c.decodeIfPresent(DriveSlots.self, forKey: .drive) ?? d.drive
+        liveActivity = try c.decodeIfPresent(Bool.self, forKey: .liveActivity) ?? d.liveActivity
     }
 }
 

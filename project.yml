@@ -26,9 +26,18 @@ targets:
     platform: iOS
     sources:
       - RSXGauges
+      - Shared
     dependencies:
       - package: OBDKit
       - package: DipstickDesign
+      - target: RSXGaugesWidgets
+    info:
+      path: RSXGauges/Info.plist
+      properties:
+        # Keeps the adapter session running with CarPlay or another app in front,
+        # so the Live Activity gauges stay current.
+        UIBackgroundModes: [bluetooth-central]
+        NSSupportsLiveActivities: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.colinfriedel.RSXGauges
@@ -45,6 +54,31 @@ targets:
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "RSX Gauges connects to your OBDLink adapter over Bluetooth to read live engine data."
         INFOPLIST_KEY_UIFileSharingEnabled: YES
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
+
+  RSXGaugesWidgets:
+    type: app-extension
+    platform: iOS
+    # The small (CarPlay / Smart Stack) family needs iOS 18; on older phones (the iPhone 8,
+    # iOS 16) the extension simply doesn't load and the app runs as before.
+    deploymentTarget: "18.0"
+    sources:
+      - RSXGaugesWidgets
+      - Shared
+    info:
+      path: RSXGaugesWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: RSX Gauges
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.colinfriedel.RSXGauges.Widgets
+        PRODUCT_NAME: RSXGaugesWidgets
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.3"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
 
 schemes:
   RSXGauges:

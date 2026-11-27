@@ -22,6 +22,10 @@ public enum ClusterTheme {
     /// Inactive ticks (no data or stale).
     public static let redDimOpacity = 0.35
     public static var redDim: Color { red.opacity(redDimOpacity) }
+    /// Alert bands on the dials, like the tach's printed 7-8 redline: one red, a little
+    /// dimmer than the lit ticks so the needle and numerals stay the brightest things.
+    /// No amber anywhere on the Cluster dials, matching the real (all-red) cluster.
+    public static var redline: Color { red.opacity(0.55) }
     /// LCD ghost segments behind digits.
     public static var redGhost: Color { red.opacity(0.13) }
 
@@ -150,13 +154,13 @@ public struct ClusterDial: View {
         ctx.stroke(Path(ellipseIn: CGRect(x: c.x - R + 1, y: c.y - R + 1, width: 2 * R - 2, height: 2 * R - 2)),
                    with: .color(red.opacity(live ? 0.9 : 0.4)), lineWidth: max(1, s * 0.008))
 
-        // Zone bands (alert thresholds), thick arcs like the tach's redline.
-        for (band, level) in zones.bands(in: range, redSpan: 0.15) {
+        // Redline bands (alert thresholds only; caution has no band, like the real cluster).
+        for (band, level) in zones.bands(in: range, redSpan: 0.15) where level == .alert {
             var arc = Path()
-            arc.addArc(center: c, radius: R * 0.885, startAngle: .degrees(angle(for: band.lowerBound)),
+            arc.addArc(center: c, radius: R * 0.89, startAngle: .degrees(angle(for: band.lowerBound)),
                        endAngle: .degrees(angle(for: band.upperBound)), clockwise: false)
-            ctx.stroke(arc, with: .color(level == .alert ? red : ClusterTheme.amber),
-                       style: StrokeStyle(lineWidth: s * 0.05, lineCap: .butt))
+            ctx.stroke(arc, with: .color(ClusterTheme.redline),
+                       style: StrokeStyle(lineWidth: s * 0.04, lineCap: .butt))
         }
 
         // Ticks.
@@ -213,7 +217,7 @@ public struct ClusterDial: View {
             ctx.draw(Text("STALE")
                 .font(.custom("ChakraPetch-SemiBold", size: s * 0.045))
                 .tracking(1.5)
-                .foregroundColor(ClusterTheme.amber),
+                .foregroundColor(red.opacity(0.7)),
                      at: CGPoint(x: gap.x, y: gap.y + R * 0.42))
         }
     }
@@ -328,13 +332,13 @@ public struct ClusterMiniGauge: View {
         let pivot = CGPoint(x: side == .left ? size.width * 0.86 : size.width * 0.14, y: size.height * 0.92)
         let r = min(size.width * 0.7, size.height * 0.84)
 
-        // Zone bands.
-        for (band, level) in zones.bands(in: range, redSpan: 0.15) {
+        // Redline bands (alert thresholds only).
+        for (band, level) in zones.bands(in: range, redSpan: 0.15) where level == .alert {
             var arc = Path()
             let a0 = angle(fraction(band.lowerBound)), a1 = angle(fraction(band.upperBound))
             arc.addArc(center: pivot, radius: r * 0.92, startAngle: .degrees(min(a0, a1)),
                        endAngle: .degrees(max(a0, a1)), clockwise: false)
-            ctx.stroke(arc, with: .color(level == .alert ? red : ClusterTheme.amber), lineWidth: r * 0.09)
+            ctx.stroke(arc, with: .color(ClusterTheme.redline), lineWidth: r * 0.08)
         }
 
         // Arc line and ticks.

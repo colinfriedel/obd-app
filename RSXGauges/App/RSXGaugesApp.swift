@@ -7,6 +7,7 @@ struct RSXGaugesApp: App {
     @StateObject private var settings: AppSettings
     @StateObject private var store: GaugeStore
     @StateObject private var alerts: AlertCenter
+    @StateObject private var liveActivity: LiveActivityController
     @StateObject private var layouts = LayoutStore()
     @StateObject private var notes = CodeNotes()
 
@@ -16,7 +17,9 @@ struct RSXGaugesApp: App {
         let store = GaugeStore()
         _settings = StateObject(wrappedValue: settings)
         _store = StateObject(wrappedValue: store)
-        _alerts = StateObject(wrappedValue: AlertCenter(store: store, settings: settings))
+        let alerts = AlertCenter(store: store, settings: settings)
+        _alerts = StateObject(wrappedValue: alerts)
+        _liveActivity = StateObject(wrappedValue: LiveActivityController(store: store, alerts: alerts, settings: settings))
     }
 
     private func restart() {
