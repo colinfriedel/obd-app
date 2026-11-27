@@ -45,7 +45,9 @@ private struct MoreLink: Identifiable {
 
 struct MoreView: View {
     private let links = [
-        MoreLink(id: "Settings", icon: "gearshape", subtitle: "Units, Drive screen, adapter, demo mode"),
+        MoreLink(id: "Adapter", icon: "dot.radiowaves.left.and.right", subtitle: "Pair the OBDLink CX"),
+        MoreLink(id: "Connection report", icon: "stethoscope", subtitle: "What your car supports; run on first connection"),
+        MoreLink(id: "Settings", icon: "gearshape", subtitle: "Units, Drive screen, demo mode"),
         MoreLink(id: "Log export", icon: "doc.text", subtitle: "Raw adapter log and readings CSV"),
         MoreLink(id: "Reference", icon: "book", subtitle: "Blink codes, connector location, glossary"),
         MoreLink(id: "Dipstick", icon: "arrow.up.right.square", subtitle: "Export codes and trips to Dipstick"),
@@ -81,6 +83,8 @@ struct MoreView: View {
             .navigationDestination(for: String.self) { id in
                 switch id {
                 case "Settings": SettingsView()
+                case "Adapter": AdapterView()
+                case "Connection report": ConnectionReportView()
                 case "Log export": LogExportView()
                 case "Reference": PlaceholderView(title: "Reference", text: "The SRS and ABS blink-code procedure (SCS connector), where the diagnostic connector is, and a glossary of every live reading arrive with the alerts build. The glossary text already shows in each gauge's detail sheet.")
                 default: PlaceholderView(title: "Dipstick", text: "v1 is export-only: \"Log this to Dipstick\" on each trouble code already shares a text summary. Trip summaries and an App Group link come later.")

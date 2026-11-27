@@ -53,10 +53,15 @@ struct DriveView: View {
         .background((prefs.driveTheme == .cluster ? ClusterTheme.ground : Theme.ground).ignoresSafeArea())
         .toolbarBackground(prefs.driveTheme == .cluster ? ClusterTheme.ground : Theme.ground, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = prefs.keepAwake }
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = prefs.keepAwake
+            // Drive is always landscape, even with the phone's orientation lock on.
+            Orientation.landscape()
+        }
         .onChange(of: prefs.keepAwake) { UIApplication.shared.isIdleTimerDisabled = $0 }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
+            Orientation.release()
             store.clearDemand(for: "drive")
         }
         .sheet(item: $detail) { item in

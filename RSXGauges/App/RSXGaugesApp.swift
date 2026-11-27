@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct RSXGaugesApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var settings = AppSettings()
     @StateObject private var store = GaugeStore()
     @StateObject private var layouts = LayoutStore()
@@ -10,6 +11,11 @@ struct RSXGaugesApp: App {
 
     init() {
         DipstickFonts.register()
+    }
+
+    private func restart() {
+        store.start(demo: settings.prefs.demoMode, adapterID: settings.prefs.adapterID,
+                    adapterName: settings.prefs.adapterName)
     }
 
     var body: some Scene {
@@ -21,8 +27,9 @@ struct RSXGaugesApp: App {
                 .environmentObject(notes)
                 .preferredColorScheme(settings.prefs.appearance.colorScheme)
                 .tint(Theme.accent)
-                .task { store.start(demo: settings.prefs.demoMode) }
-                .onChange(of: settings.prefs.demoMode) { demo in store.start(demo: demo) }
+                .task { restart() }
+                .onChange(of: settings.prefs.demoMode) { _ in restart() }
+                .onChange(of: settings.prefs.adapterID) { _ in restart() }
         }
     }
 }

@@ -33,7 +33,7 @@ struct DriveSlots: Codable, Equatable {
     var all: [GaugeItem] { [bigLeft, bigRight, smallLeft, smallRight] }
 }
 
-struct Preferences: Codable, Equatable {
+struct Preferences: Equatable {
     var units = UnitPreferences.us
     /// Drive screen theme. The rest of the app stays Dipstick-styled.
     var driveTheme: DriveTheme = .cluster
@@ -46,9 +46,38 @@ struct Preferences: Codable, Equatable {
     var nightBrightness = 0.45
     var keepAwake = true
     var demoMode = true
+    /// The paired OBDLink CX (CoreBluetooth peripheral identifier; specific to this phone).
+    var adapterID: UUID?
+    var adapterName: String?
     /// The Throttle tile shows engine load instead (tap toggles).
     var throttleShowsLoad = false
     var drive = DriveSlots()
+}
+
+// Decodes field by field so preferences saved by an older build (missing newer keys) still load.
+extension Preferences: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case units, driveTheme, appearance, glow, brightness, autoDim, nightBrightness, keepAwake
+        case demoMode, adapterID, adapterName, throttleShowsLoad, drive
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Preferences()
+        units = try c.decodeIfPresent(UnitPreferences.self, forKey: .units) ?? d.units
+        driveTheme = try c.decodeIfPresent(DriveTheme.self, forKey: .driveTheme) ?? d.driveTheme
+        appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? d.appearance
+        glow = try c.decodeIfPresent(Bool.self, forKey: .glow) ?? d.glow
+        brightness = try c.decodeIfPresent(Double.self, forKey: .brightness) ?? d.brightness
+        autoDim = try c.decodeIfPresent(Bool.self, forKey: .autoDim) ?? d.autoDim
+        nightBrightness = try c.decodeIfPresent(Double.self, forKey: .nightBrightness) ?? d.nightBrightness
+        keepAwake = try c.decodeIfPresent(Bool.self, forKey: .keepAwake) ?? d.keepAwake
+        demoMode = try c.decodeIfPresent(Bool.self, forKey: .demoMode) ?? d.demoMode
+        adapterID = try c.decodeIfPresent(UUID.self, forKey: .adapterID)
+        adapterName = try c.decodeIfPresent(String.self, forKey: .adapterName)
+        throttleShowsLoad = try c.decodeIfPresent(Bool.self, forKey: .throttleShowsLoad) ?? d.throttleShowsLoad
+        drive = try c.decodeIfPresent(DriveSlots.self, forKey: .drive) ?? d.drive
+    }
 }
 
 /// User preferences, saved to UserDefaults as JSON.

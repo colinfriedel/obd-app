@@ -71,14 +71,19 @@ final class GaugeStore: ObservableObject {
 
     // MARK: Connection
 
-    /// Starts a session. Demo mode uses the simulated RSX; the Bluetooth adapter arrives in phase 4.
-    func start(demo: Bool) {
+    /// Starts a session: the simulated RSX in demo mode, otherwise the paired OBDLink CX over Bluetooth.
+    func start(demo: Bool, adapterID: UUID?, adapterName: String?) {
         stop()
-        guard demo else {
-            state = .disconnected(reason: "Bluetooth adapter support comes in the next build. Turn on Demo mode in Settings to try the app.")
+        let transport: any OBDTransport
+        if demo {
+            transport = MockTransport.demo(startWarm: false)
+        } else if let adapterID {
+            transport = BLETransport(peripheralID: adapterID, displayName: adapterName ?? "OBDLink CX")
+        } else {
+            isSimulated = false
+            state = .disconnected(reason: "No adapter paired. Pair your OBDLink CX in More › Settings › Adapter, or turn on Demo mode.")
             return
         }
-        let transport = MockTransport.demo(startWarm: false)
         isSimulated = transport.isSimulated
         let logger = RawLogger.session(in: logDirectory)
         self.logger = logger
@@ -247,6 +252,14 @@ final class GaugeStore: ObservableObject {
     func readDiagnostics() async throws -> DiagnosticsSnapshot {
         guard let manager else { throw ELMError.unableToConnect }
         return try await manager.readDiagnostics()
+    }
+
+    func runConnectionReport() async throws -> ConnectionReport {
+        guard let manager else { throw ELMError.unableToConnect }
+        let report = try await manager.runConnectionReport()
+        await logger?.note("connection report:\n" + report.textSummary())
+        await logger?.flush()
+        return report
     }
 
     func clearCodes(_ confirmation: ClearCodesConfirmation) async throws {

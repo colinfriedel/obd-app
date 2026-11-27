@@ -48,9 +48,20 @@ struct SettingsView: View {
                 section("Adapter") {
                     toggleRow("Demo mode", "Simulated RSX data, clearly labeled DEMO", $settings.prefs.demoMode)
                     FormDivider()
-                    FormRow("OBDLink CX", subtitle: "Bluetooth pairing comes in the next build") {
-                        Text("—").foregroundStyle(Theme.faint)
+                    NavigationLink { AdapterView() } label: {
+                        FormRow(settings.prefs.adapterName ?? "OBDLink CX",
+                                subtitle: settings.prefs.adapterID == nil ? "Not paired: tap to pair" : "Paired") {
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.faint)
+                        }
                     }
+                    .buttonStyle(.plain)
+                    FormDivider()
+                    NavigationLink { ConnectionReportView() } label: {
+                        FormRow("Connection report", subtitle: "Run on the first real connection") {
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.faint)
+                        }
+                    }
+                    .buttonStyle(.plain)
                     if let adapter = store.adapter {
                         FormDivider()
                         FormRow("Adapter", subtitle: adapter.stnDevice ?? adapter.elmVersion) { EmptyView() }

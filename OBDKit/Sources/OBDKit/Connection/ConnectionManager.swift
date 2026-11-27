@@ -54,12 +54,12 @@ public actor ConnectionManager {
     public nonisolated let events: AsyncStream<OBDEvent>
     private let eventContinuation: AsyncStream<OBDEvent>.Continuation
 
-    private let elm: ELM327
+    let elm: ELM327
     private let logger: RawLogger?
     private var config: Configuration
     private var scheduler = PollScheduler()
     private var runTask: Task<Void, Never>?
-    private var diagnosticsInProgress = 0
+    var diagnosticsInProgress = 0
     private var noDataCounts: [UInt8: Int] = [:]
     /// What the UI asked for, before filtering by supported PIDs.
     private var requestedPolls: [PollRequest] = []
@@ -348,7 +348,7 @@ public actor ConnectionManager {
         return FreezeFrame(triggerCode: trigger, readings: readings)
     }
 
-    private func requireCarConnection() throws {
+    func requireCarConnection() throws {
         switch state {
         case .connected, .stale: return
         default: throw ELMError.unableToConnect
