@@ -16,6 +16,15 @@ Copied from `Dipstick/Dipstick/Design`, with these changes:
   `UINavigationController` in the process, which a library shouldn't do silently.
   Add it to the app target if the app hides the navigation bar.
 
+- `Color(light:dark:)` is now `nonisolated` with a `@Sendable` provider. SwiftUI resolves colors
+  on a background render thread; under Swift 6 the main-actor version trapped (it crashed the
+  gauge app when a sheet animated). Dipstick builds in Swift 5 mode, which skips that check, so
+  it hasn't hit it, but it's worth carrying this fix back to Dipstick before it moves to Swift 6.
+
+Added for the gauge app (`Gauges/`): `ArcGauge` (generalized `MPGGauge`), `GaugeZones`,
+`LiveReadoutTile`, `DualReadoutTile`, `SparklineTile`, and the Cluster theme (`ClusterTheme`,
+`ClusterDial`, `ClusterMiniGauge`, `ClusterReadout`, `clusterGlow`).
+
 Call `DipstickFonts.register()` once at launch; `UIAppFonts` can't see fonts in a package.
 
 `swift test` doesn't apply (iOS only). Run tests on a simulator; set

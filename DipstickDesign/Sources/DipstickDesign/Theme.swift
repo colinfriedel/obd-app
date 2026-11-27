@@ -124,9 +124,18 @@ extension Color {
     }
 
     /// A color that switches with the light/dark appearance.
-    public init(light: UInt32, dark: UInt32) {
-        self.init(uiColor: UIColor { traits in
-            UIColor(Color(hex: traits.userInterfaceStyle == .dark ? dark : light))
+    ///
+    /// Nonisolated with a `@Sendable` provider: SwiftUI resolves colors on its async
+    /// render thread (e.g. during sheet animations), and a main-actor closure here
+    /// traps under Swift 6's runtime isolation checks. (Dipstick builds in Swift 5
+    /// mode, where that check doesn't run.)
+    public nonisolated init(light: UInt32, dark: UInt32) {
+        self.init(uiColor: UIColor { @Sendable traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255,
+                           green: CGFloat((hex >> 8) & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255,
+                           alpha: 1)
         })
     }
 

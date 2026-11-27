@@ -1,0 +1,272 @@
+import Combine
+import DipstickDesign
+import Foundation
+import OBDKit
+
+/// Runs the OBDKit connection and publishes what the screens show: connection state,
+/// latest values, 60 s history, trip min/max/average, polling rates, and diagnostics.
+@MainActor
+final class GaugeStore: ObservableObject {
+    struct Sample: Equatable {
+        let value: PIDValue
+        let time: Date
+        var number: Double? { value.primary }
+    }
+
+    /// Trip statistics in native units since the trip started.
+    struct TripStats: Equatable {
+        var min: Double
+        var max: Double
+        var sum: Double
+        var count: Int
+        var average: Double { count > 0 ? sum / Double(count) : 0 }
+
+        init(_ v: Double) { min = v; max = v; sum = v; count = 1 }
+
+        mutating func add(_ v: Double) {
+            min = Swift.min(min, v)
+            max = Swift.max(max, v)
+            sum += v
+            count += 1
+        }
+    }
+
+    @Published private(set) var state: ConnectionState = .idle
+    @Published private(set) var adapter: AdapterInfo?
+    @Published private(set) var supported: Set<UInt8> = []
+    @Published private(set) var latest: [GaugeItem: Sample] = [:]
+    @Published private(set) var history: [GaugeItem: [SparkPoint]] = [:]
+    @Published private(set) var trip: [GaugeItem: TripStats] = [:]
+    @Published private(set) var tripDistanceKm: Double = 0
+    @Published private(set) var tripStarted = Date()
+    @Published private(set) var rates: [GaugeItem: Double] = [:]
+    @Published private(set) var budget: PollBudget?
+    @Published private(set) var droppedItems: Set<GaugeItem> = []
+    /// Ticks twice a second so staleness updates even when no data arrives.
+    @Published private(set) var now = Date()
+    @Published private(set) var isSimulated = false
+
+    static let historyWindow: TimeInterval = 60
+    /// Minimum age before a value counts as stale (spec: ~3 s).
+    static let minimumStaleAge: TimeInterval = 3
+
+    private var manager: ConnectionManager?
+    private var logger: RawLogger?
+    private var eventsTask: Task<Void, Never>?
+    private var ticker: AnyCancellable?
+    private var demand: [String: [GaugeItem]] = [:]
+    private var lastSpeedSample: (kmh: Double, time: Date)?
+    private var readingsLog: [Reading] = []
+    private static let readingsLogLimit = 50_000
+
+    let logDirectory: URL = {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return docs.appendingPathComponent("Logs", isDirectory: true)
+    }()
+
+    init() {
+        ticker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+            .sink { [weak self] date in self?.now = date }
+    }
+
+    // MARK: Connection
+
+    /// Starts a session. Demo mode uses the simulated RSX; the Bluetooth adapter arrives in phase 4.
+    func start(demo: Bool) {
+        stop()
+        guard demo else {
+            state = .disconnected(reason: "Bluetooth adapter support comes in the next build. Turn on Demo mode in Settings to try the app.")
+            return
+        }
+        let transport = MockTransport.demo(startWarm: false)
+        isSimulated = transport.isSimulated
+        let logger = RawLogger.session(in: logDirectory)
+        self.logger = logger
+        let manager = ConnectionManager(transport: transport, logger: logger)
+        self.manager = manager
+        resetTrip()
+        eventsTask = Task { [weak self] in
+            for await event in manager.events {
+                self?.handle(event)
+            }
+        }
+        Task {
+            await manager.setPollRequests(currentRequests())
+            await manager.start()
+        }
+    }
+
+    func stop() {
+        eventsTask?.cancel()
+        eventsTask = nil
+        if let manager {
+            Task { await manager.stop() }
+        }
+        if let logger {
+            Task { await logger.close() }
+        }
+        manager = nil
+        logger = nil
+        state = .idle
+        adapter = nil
+        supported = []
+        latest = [:]
+        history = [:]
+        rates = [:]
+        budget = nil
+        droppedItems = []
+    }
+
+    private func handle(_ event: OBDEvent) {
+        switch event {
+        case .state(let s):
+            state = s
+        case .adapter(let info):
+            adapter = info
+        case .supportedPIDs(let set):
+            supported = set
+        case .reading(let reading):
+            record(.pid(reading.pid), value: reading.value, at: reading.timestamp)
+            readingsLog.append(reading)
+            if readingsLog.count > Self.readingsLogLimit { readingsLog.removeFirst(readingsLog.count - Self.readingsLogLimit) }
+        case .batteryVoltage(let v, let date):
+            record(.battery, value: .number(v), at: date)
+        case .pidDropped(let pid):
+            droppedItems.insert(.pid(pid))
+        case .pollStats(let r, let b):
+            var mapped: [GaugeItem: Double] = [:]
+            for (key, rate) in r {
+                switch key {
+                case .pid(let p): mapped[.pid(p)] = rate
+                case .batteryVoltage: mapped[.battery] = rate
+                }
+            }
+            rates = mapped
+            budget = b
+        }
+    }
+
+    private func record(_ item: GaugeItem, value: PIDValue, at time: Date) {
+        latest[item] = Sample(value: value, time: time)
+        guard let n = value.primary else { return }
+        var points = history[item, default: []]
+        points.append(SparkPoint(time: time, value: n))
+        if let first = points.first, time.timeIntervalSince(first.time) > Self.historyWindow + 5 {
+            points.removeAll { time.timeIntervalSince($0.time) > Self.historyWindow }
+        }
+        history[item] = points
+        if trip[item] == nil { trip[item] = TripStats(n) } else { trip[item]!.add(n) }
+
+        if item == .speed {
+            if let last = lastSpeedSample {
+                let dt = min(time.timeIntervalSince(last.time), 5)
+                if dt > 0 { tripDistanceKm += (last.kmh + n) / 2 * dt / 3600 }
+            }
+            lastSpeedSample = (n, time)
+        }
+    }
+
+    func resetTrip() {
+        trip = [:]
+        tripDistanceKm = 0
+        tripStarted = Date()
+        lastSpeedSample = nil
+    }
+
+    // MARK: Polling demand
+
+    /// Each visible screen says what it shows; the poller requests the union.
+    /// Battery voltage is always included (it costs no K-line time).
+    func setDemand(_ items: [GaugeItem], for screen: String) {
+        demand[screen] = items
+        pushRequests()
+    }
+
+    func clearDemand(for screen: String) {
+        demand[screen] = nil
+        pushRequests()
+    }
+
+    private func currentRequests() -> [PollRequest] {
+        var seen = Set<GaugeItem>()
+        var items: [GaugeItem] = []
+        for screenItems in demand.keys.sorted().compactMap({ demand[$0] }) {
+            for item in screenItems where seen.insert(item).inserted { items.append(item) }
+        }
+        if seen.insert(.battery).inserted { items.append(.battery) }
+        return items.map(\.pollRequest)
+    }
+
+    private func pushRequests() {
+        guard let manager else { return }
+        let requests = currentRequests()
+        Task { await manager.setPollRequests(requests) }
+    }
+
+    /// Whether adding these items to the current demand would exceed the polling budget.
+    func wouldExceedBudget(with items: [GaugeItem]) -> Bool {
+        let busRate = Set(items).filter { $0 != .battery }.map(\.nominalRate).reduce(0, +)
+        return busRate > (budget?.capacity ?? PollScheduler.defaultCapacity)
+    }
+
+    // MARK: Reading values
+
+    var isLive: Bool {
+        switch state {
+        case .connected, .stale: true
+        default: false
+        }
+    }
+
+    func sample(_ item: GaugeItem) -> Sample? { latest[item] }
+
+    func number(_ item: GaugeItem) -> Double? { latest[item]?.number }
+
+    /// Stale after ~3 s without an update, or longer for slow items: each item's
+    /// threshold is 3x its expected update interval given the current bus share.
+    func isStale(_ item: GaugeItem) -> Bool {
+        guard let sample = latest[item] else { return false }
+        guard isLive else { return true }
+        let share = budget.map { $0.requested > 0 ? min(1, $0.capacity / $0.requested) : 1 } ?? 1
+        let expectedRate = item == .battery ? item.nominalRate : item.nominalRate * share
+        let threshold = max(Self.minimumStaleAge, 3 / max(expectedRate, 0.01))
+        return now.timeIntervalSince(sample.time) > threshold
+    }
+
+    func points(_ item: GaugeItem) -> [SparkPoint] { history[item] ?? [] }
+
+    func isSupported(_ item: GaugeItem) -> Bool {
+        switch item {
+        case .battery: true
+        case .pid(let p): supported.isEmpty || supported.contains(p)
+        }
+    }
+
+    // MARK: Diagnostics
+
+    func readDiagnostics() async throws -> DiagnosticsSnapshot {
+        guard let manager else { throw ELMError.unableToConnect }
+        return try await manager.readDiagnostics()
+    }
+
+    func clearCodes(_ confirmation: ClearCodesConfirmation) async throws {
+        guard let manager else { throw ELMError.unableToConnect }
+        try await manager.clearCodes(confirmation)
+    }
+
+    // MARK: Export
+
+    /// The current session's raw command/response log, if any.
+    var rawLogURL: URL? { logger?.fileURL }
+
+    func flushLog() async { await logger?.flush() }
+
+    /// Writes readings from this session to a CSV file and returns its URL.
+    func exportCSV(units: UnitPreferences) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("rsx-readings.csv")
+        try ReadingCSV.csv(for: readingsLog, prefs: units).write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    var readingsCount: Int { readingsLog.count }
+}
