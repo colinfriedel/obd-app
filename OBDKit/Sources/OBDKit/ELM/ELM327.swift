@@ -17,6 +17,11 @@ public enum OBDProtocol: String, Sendable, CaseIterable, Codable {
         }
     }
 
+    /// ISO 9141-2 or ISO 14230 (KWP2000), from an `ATDPN` reply ("3", "A4", "5").
+    public static func isKLine(dpn: String) -> Bool {
+        ["3", "4", "5"].contains(dpn.uppercased().replacingOccurrences(of: "A", with: ""))
+    }
+
     /// Short label for the status strip, from an `ATDPN` reply such as "A5" or "5".
     public static func shortName(fromDPN dpn: String) -> String {
         switch dpn.uppercased().replacingOccurrences(of: "A", with: "") {

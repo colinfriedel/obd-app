@@ -7,6 +7,7 @@ import SwiftUI
 struct ConnectionStatusView: View {
     let state: ConnectionState
     var isSimulated: Bool
+    var isGuest = false
     var cluster = false
 
     private var content: (tone: StatusTone, icon: String, text: String) {
@@ -38,6 +39,7 @@ struct ConnectionStatusView: View {
                 StatusLine(status: c.tone, text: c.text.uppercased(), icon: c.icon)
             }
             if isSimulated { DemoBadge(cluster: cluster) }
+            if isGuest { GuestBadge(cluster: cluster) }
             Spacer(minLength: 0)
         }
     }
@@ -65,19 +67,38 @@ struct DemoBadge: View {
     }
 }
 
-/// Drive's status: nothing when connected to the car (gauges only), a DEMO tag in demo mode,
+/// Marks a car other than yours: the Threshold Helper isn't learning from it.
+struct GuestBadge: View {
+    var cluster = false
+
+    var body: some View {
+        let ink = cluster ? ClusterTheme.red.opacity(0.85) : Theme.muted
+        Text("GUEST CAR")
+            .font(.dipstick(9, .semibold, relativeTo: .caption2))
+            .tracking(1.5)
+            .foregroundStyle(ink)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ink, lineWidth: 1))
+            .accessibilityLabel("Guest car: not learning normal ranges from it")
+    }
+}
+
+/// Drive's status: nothing when connected to the car (gauges only), a DEMO or GUEST CAR tag,
 /// and the full status line whenever something needs attention (searching, ignition off,
 /// stale data, disconnected).
 struct DriveStatus: View {
     let state: ConnectionState
     let isSimulated: Bool
+    var isGuest = false
     var cluster = false
 
     var body: some View {
         if state.isLive {
             if isSimulated { DemoBadge(cluster: cluster) }
+            if isGuest { GuestBadge(cluster: cluster) }
         } else {
-            ConnectionStatusView(state: state, isSimulated: isSimulated, cluster: cluster)
+            ConnectionStatusView(state: state, isSimulated: isSimulated, isGuest: isGuest, cluster: cluster)
         }
     }
 }

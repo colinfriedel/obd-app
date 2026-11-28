@@ -190,7 +190,7 @@ private struct DipstickDriveLayout: View {
         if landscape {
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 10) {
-                    DriveStatus(state: store.state, isSimulated: store.isSimulated)
+                    DriveStatus(state: store.state, isSimulated: store.isSimulated, isGuest: store.isGuestCar)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Spacer(minLength: 0)
                     HStack(spacing: 12) {
@@ -215,7 +215,7 @@ private struct DipstickDriveLayout: View {
         } else {
             ScrollView {
                 VStack(spacing: 14) {
-                    DriveStatus(state: store.state, isSimulated: store.isSimulated)
+                    DriveStatus(state: store.state, isSimulated: store.isSimulated, isGuest: store.isGuestCar)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     ConnectionDetail(state: store.state)
                     HStack(spacing: 12) {
@@ -363,7 +363,7 @@ private struct ClusterDriveLayout: View {
                 // Status floats top-center, in the gap between the dial tops. Only shown when it
                 // matters (or DEMO), so normally the screen is gauges only.
                 VStack {
-                    DriveStatus(state: store.state, isSimulated: store.isSimulated, cluster: true)
+                    DriveStatus(state: store.state, isSimulated: store.isSimulated, isGuest: store.isGuestCar, cluster: true)
                         .fixedSize()
                         .frame(maxWidth: .infinity)
                         .padding(.top, 4)
@@ -372,7 +372,7 @@ private struct ClusterDriveLayout: View {
             }
         } else {
             VStack(spacing: 10) {
-                DriveStatus(state: store.state, isSimulated: store.isSimulated, cluster: true)
+                DriveStatus(state: store.state, isSimulated: store.isSimulated, isGuest: store.isGuestCar, cluster: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 ConnectionDetail(state: store.state)
                 Spacer(minLength: 0)

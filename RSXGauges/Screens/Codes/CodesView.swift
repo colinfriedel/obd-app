@@ -15,7 +15,7 @@ struct CodesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ScreenHeader("Codes")
-                ConnectionStatusView(state: store.state, isSimulated: store.isSimulated)
+                ConnectionStatusView(state: store.state, isSimulated: store.isSimulated, isGuest: store.isGuestCar)
 
                 Button { Task { await read() } } label: {
                     if reading {

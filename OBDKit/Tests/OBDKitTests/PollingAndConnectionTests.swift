@@ -319,6 +319,32 @@ import Testing
         #expect(with.readings > 5)
     }
 
+    /// A CAN car answers back-to-back requests, so the K-line gap is switched off.
+    struct CANCar: MockResponder {
+        mutating func reply(to command: MockCommand, elapsed: TimeInterval) -> String {
+            switch command.normalized {
+            case "ATDPN": return "A6"
+            case "ATDP": return "AUTO, ISO 15765-4 (CAN 11/500)"
+            case "0100": return "41 00 08 04 00 00"
+            case "0105": return "41 05 7B"
+            case "010D": return "41 0D 30"
+            default: return ScriptedResponder.defaultReply(command)
+            }
+        }
+    }
+
+    @Test func busGapOffOnCANCars() async {
+        var config = fastConfig()
+        config.timeouts.busRequestGap = .milliseconds(60)
+        let manager = ConnectionManager(transport: MockTransport(responder: CANCar()), configuration: config)
+        await manager.setPollRequests([PollRequest(key: .pid(0x05), rate: 20)])
+        await manager.start()
+        _ = await waitFor(manager, timeout: .seconds(2)) { $0.contains { if case .state(.connected) = $0 { return true } else { return false } } }
+        #expect(await manager.isKLine == false)
+        #expect(await manager.busRequestGap == .zero)
+        await manager.stop()
+    }
+
     @Test func diagnosticsRequireConnection() async {
         let manager = ConnectionManager(transport: MockTransport(responder: SimulatedRSX()))
         await #expect(throws: ELMError.self) { try await manager.readDiagnostics() }

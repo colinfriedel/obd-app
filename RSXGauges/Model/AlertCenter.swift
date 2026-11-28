@@ -216,7 +216,7 @@ final class AlertCenter: ObservableObject {
 
     private func learn(_ now: Date, running: Bool?) {
         guard now.timeIntervalSince(lastLearn) >= learner.sampleInterval,
-              !store.isSimulated, store.isLive, running == true,
+              !store.isSimulated, !store.isGuestCar, store.isLive, running == true,
               let coolant = store.number(.coolant), !store.isStale(.coolant), coolant >= Self.warmCoolant else { return }
         lastLearn = now
         for item in Self.learnedItems {

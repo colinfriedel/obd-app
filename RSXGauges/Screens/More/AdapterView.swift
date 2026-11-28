@@ -26,7 +26,7 @@ struct AdapterView: View {
                             FormDivider()
                         }
                         FormRow("Status") {
-                            ConnectionStatusView(state: store.state, isSimulated: store.isSimulated)
+                            ConnectionStatusView(state: store.state, isSimulated: store.isSimulated, isGuest: store.isGuestCar)
                                 .fixedSize()
                         }
                     }
@@ -170,7 +170,7 @@ struct ConnectionReportView: View {
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
 
-                ConnectionStatusView(state: store.state, isSimulated: store.isSimulated)
+                ConnectionStatusView(state: store.state, isSimulated: store.isSimulated, isGuest: store.isGuestCar)
 
                 Button { Task { await run() } } label: {
                     if running {

@@ -43,7 +43,7 @@ struct SettingsView: View {
                     toggleRow("Turn sideways for Drive", "Works with orientation lock on. Drive is also on the tab bar.", $settings.prefs.rotateToDrive)
                     FormDivider()
                     toggleRow("Gauges on CarPlay and Lock Screen",
-                              "Drive's two big dials as a Live Activity while connected. On CarPlay (iOS 26) it's on the Dashboard; long-press it there or in Settings to manage.",
+                              "Drive's readings as a Live Activity while connected: two dials on the Lock Screen, all four as large text on the CarPlay Dashboard (iOS 26). Long-press it there or in Settings to manage.",
                               $settings.prefs.liveActivity)
                 }
 
@@ -68,6 +68,8 @@ struct SettingsView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    FormDivider()
+                    carRows
                     if let adapter = store.adapter {
                         FormDivider()
                         FormRow("Adapter", subtitle: adapter.stnDevice ?? adapter.elmVersion) { EmptyView() }
@@ -114,6 +116,29 @@ struct SettingsView: View {
     }
 
     // MARK: Rows
+
+    /// Your car vs a guest car. A guest car doesn't teach the Threshold Helper, and its logs are labeled.
+    @ViewBuilder private var carRows: some View {
+        if store.isSimulated {
+            FormRow("Car", subtitle: "Demo data (simulated RSX)") { EmptyView() }
+        } else if let car = store.currentCar {
+            if store.isGuestCar {
+                FormRow("Guest car", subtitle: "\(car.summary). Not your car (\(store.homeCar.summary)), so the Threshold Helper isn't learning from it.") {
+                    Button("This is my car") { store.setCurrentCarAsHome() }.buttonStyle(SmallControlButtonStyle())
+                }
+                if store.guestByHand {
+                    FormDivider()
+                    toggleRow("Treat as guest car", "Until it disconnects", $store.guestByHand)
+                }
+            } else {
+                FormRow("Your car", subtitle: car.summary) { EmptyView() }
+                FormDivider()
+                toggleRow("Treat as guest car", "Someone else's car that reads like yours. Until it disconnects.", $store.guestByHand)
+            }
+        } else {
+            FormRow("Your car", subtitle: "\(store.homeCar.summary). Another car is detected automatically and marked GUEST CAR.") { EmptyView() }
+        }
+    }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {

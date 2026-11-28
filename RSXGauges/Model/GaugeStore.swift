@@ -46,6 +46,19 @@ final class GaugeStore: ObservableObject {
     @Published private(set) var now = Date()
     @Published private(set) var isSimulated = false
 
+    // MARK: Guest car
+    /// The connected car's fingerprint, once it has said which readings it supports.
+    @Published private(set) var currentCar: CarFingerprint?
+    /// "Your car". Starts as the RSX; "This is my car" in Settings replaces it.
+    @Published private(set) var homeCar: CarFingerprint
+    /// Turned on by hand for this connection (Settings), e.g. a car that fingerprints like yours.
+    @Published var guestByHand = false { didSet { if guestByHand != oldValue { noteGuestChange() } } }
+    /// Log files recorded on a guest car, labeled in Log export.
+    @Published private(set) var guestLogNames: Set<String>
+    private let defaults: UserDefaults
+    private static let homeCarKey = "homeCar"
+    private static let guestLogsKey = "guestLogs"
+
     static let historyWindow: TimeInterval = 60
     /// Minimum age before a value counts as stale (spec: ~3 s).
     static let minimumStaleAge: TimeInterval = 3
@@ -67,7 +80,11 @@ final class GaugeStore: ObservableObject {
         return docs.appendingPathComponent("Logs", isDirectory: true)
     }()
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        homeCar = defaults.data(forKey: Self.homeCarKey).flatMap { try? JSONDecoder().decode(CarFingerprint.self, from: $0) }
+            ?? .rsx2003
+        guestLogNames = Set(defaults.stringArray(forKey: Self.guestLogsKey) ?? [])
         ticker = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
             .sink { [weak self] date in self?.now = date }
     }
@@ -116,7 +133,9 @@ final class GaugeStore: ObservableObject {
             Task { await logger.close() }
         }
         manager = nil
-        logger = nil
+        logger = nil   // first, so clearing the guest state below doesn't relabel the log
+        currentCar = nil
+        guestByHand = false
         state = .idle
         adapter = nil
         supported = []
@@ -131,6 +150,13 @@ final class GaugeStore: ObservableObject {
         switch event {
         case .state(let s):
             state = s
+            if case .connected(let proto) = s, !supported.isEmpty {
+                let car = CarFingerprint(protocolName: proto, supportedPIDs: supported)
+                if car != currentCar {
+                    currentCar = car
+                    noteGuestChange()
+                }
+            }
         case .adapter(let info):
             adapter = info
         case .supportedPIDs(let set):
@@ -189,6 +215,37 @@ final class GaugeStore: ObservableObject {
         tripDistanceKm = 0
         tripStarted = Date()
         lastSpeedSample = nil
+    }
+
+    // MARK: Guest car
+
+    /// A car other than yours: the Threshold Helper doesn't learn from it and its logs are
+    /// labeled. Demo data is never a guest (it simulates the RSX).
+    var isGuestCar: Bool {
+        guard !isSimulated else { return false }
+        if guestByHand { return true }
+        guard let currentCar else { return false }
+        return !homeCar.matches(currentCar)
+    }
+
+    /// Makes the connected car "your car" from now on.
+    func setCurrentCarAsHome() {
+        guard let currentCar else { return }
+        homeCar = currentCar
+        guestByHand = false
+        if let data = try? JSONEncoder().encode(currentCar) { defaults.set(data, forKey: Self.homeCarKey) }
+        noteGuestChange()
+    }
+
+    private func noteGuestChange() {
+        guard let logger, let name = logger.fileURL?.lastPathComponent else { return }
+        let guest = isGuestCar
+        if guest { guestLogNames.insert(name) } else { guestLogNames.remove(name) }
+        defaults.set(Array(guestLogNames), forKey: Self.guestLogsKey)
+        let text = guest
+            ? "guest car: \(currentCar?.summary ?? "?")\(guestByHand ? " (set by hand)" : "") · your car: \(homeCar.summary)"
+            : "your car: \(currentCar?.summary ?? homeCar.summary)"
+        Task { await logger.note(text) }
     }
 
     // MARK: Polling demand
@@ -298,7 +355,8 @@ final class GaugeStore: ObservableObject {
 
     /// Writes readings from this session to a CSV file and returns its URL.
     func exportCSV(units: UnitPreferences) throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("rsx-readings.csv")
+        let name = isGuestCar ? "guest-car-readings.csv" : "rsx-readings.csv"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         try ReadingCSV.csv(for: readingsLog, battery: batteryLog, prefs: units).write(to: url, atomically: true, encoding: .utf8)
         return url
     }

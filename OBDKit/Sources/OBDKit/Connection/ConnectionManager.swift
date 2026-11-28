@@ -74,6 +74,9 @@ public actor ConnectionManager {
     private var lastMiss: TimeInterval = 0
     /// The current bus gap, which only grows within a session.
     public private(set) var busRequestGap: Duration = .zero
+    /// Whether the car talks K-line (ISO 9141 / 14230). The bus gap only applies there:
+    /// CAN and J1850 ECUs answer back-to-back requests, so a gap would just slow polling.
+    public private(set) var isKLine = true
     /// What the UI asked for, before filtering by supported PIDs.
     private var requestedPolls: [PollRequest] = []
 
@@ -178,6 +181,7 @@ public actor ConnectionManager {
             let (dpn, dp) = await elm.describeProtocol()
             protocolName = dpn.map(OBDProtocol.shortName(fromDPN:)) ?? "OBD-II"
             await logger?.note("protocol: \(dpn ?? "?") \(dp ?? "")")
+            await applyBusGap(forDPN: dpn)
             await verifyBatteryVoltage()
             noDataCounts = [:]
             answeredPIDs = []
@@ -311,6 +315,7 @@ public actor ConnectionManager {
     /// after the previous reply. Two misses within 10 s widen it one step; a rare one-off
     /// hiccup on a long drive doesn't.
     private func noteMissedReply() async {
+        guard isKLine else { return }
         let now = Self.now()
         missesAtGap = now - lastMiss > 10 ? 1 : missesAtGap + 1
         lastMiss = now
@@ -319,6 +324,19 @@ public actor ConnectionManager {
         busRequestGap = min(busRequestGap + config.busGapStep, config.maxBusRequestGap)
         await elm.setBusRequestGap(busRequestGap)
         await logger?.note("bus gap widened to \(busRequestGap.components.attoseconds / 1_000_000_000_000_000) ms after missed replies")
+    }
+
+    /// The gap is there for K-line ECUs only. An unknown protocol keeps it (safe default).
+    private func applyBusGap(forDPN dpn: String?) async {
+        isKLine = dpn.map(OBDProtocol.isKLine(dpn:)) ?? true
+        if !isKLine, busRequestGap != .zero {
+            busRequestGap = .zero
+            await elm.setBusRequestGap(.zero)
+            await logger?.note("bus gap off: not a K-line car")
+        } else if isKLine, busRequestGap == .zero {
+            busRequestGap = config.timeouts.busRequestGap
+            await elm.setBusRequestGap(busRequestGap)
+        }
     }
 
     // MARK: Diagnostics

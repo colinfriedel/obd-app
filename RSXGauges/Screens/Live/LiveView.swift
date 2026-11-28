@@ -19,7 +19,7 @@ struct LiveView: View {
                 ScreenHeader("Live") {
                     Button("Edit") { editing = true }.buttonStyle(SmallControlButtonStyle())
                 }
-                ConnectionStatusView(state: store.state, isSimulated: store.isSimulated)
+                ConnectionStatusView(state: store.state, isSimulated: store.isSimulated, isGuest: store.isGuestCar)
                 chips
                 BudgetMeter(budget: store.budget, itemCount: items.count)
                 if items.isEmpty {

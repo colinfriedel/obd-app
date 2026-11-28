@@ -95,13 +95,19 @@ struct LogExportView: View {
         return files.filter { $0.pathExtension == "log" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
     }
 
+    private func logSubtitle(_ url: URL) -> String? {
+        let parts = [url == store.rawLogURL ? "Current session" : nil,
+                     store.guestLogNames.contains(url.lastPathComponent) ? "Guest car" : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     SectionTitle("Readings")
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("\(store.readingsCount) readings this session, in your display units, with the raw bytes.")
+                        Text("\(store.readingsCount) readings this session\(store.isGuestCar ? " (guest car)" : ""), in your display units, with the raw bytes.")
                             .font(.dipstick(13, relativeTo: .body)).foregroundStyle(Theme.muted)
                         if let csvURL {
                             ShareLink(item: csvURL) { Label("Share CSV", systemImage: "square.and.arrow.up") }
@@ -129,7 +135,7 @@ struct LogExportView: View {
                             ForEach(Array(logFiles.prefix(20).enumerated()), id: \.element) { index, url in
                                 if index > 0 { FormDivider() }
                                 FormRow(url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "obd-", with: ""),
-                                        subtitle: url == store.rawLogURL ? "Current session" : nil) {
+                                        subtitle: logSubtitle(url)) {
                                     ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
                                         .accessibilityLabel("Share log")
                                 }
