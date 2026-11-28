@@ -73,11 +73,31 @@ struct ActivityContentView: View {
 private struct SmallContent: View {
     let state: GaugeActivityAttributes.ContentState
 
+    /// The layout is designed at the tile's on-screen size on an 800×480 head unit. CarPlay
+    /// renders the small family on a much smaller canvas and scales it up, so lay out at the
+    /// design width (height follows the canvas's shape) and scale to fit whatever we get.
+    private static let designWidth: CGFloat = 330
+    /// The system glass behind a Live Activity is lighter than the Now Playing and
+    /// navigation tiles; a faint dark layer evens it out on any wallpaper.
+    private static let glassShade = 0.30
+
     private var cells: [GaugeActivityAttributes.Dial] { Array(([state.left, state.right] + state.extras).prefix(4)) }
 
     var body: some View {
+        GeometryReader { geo in
+            let scale = geo.size.width / Self.designWidth
+            let designHeight = scale > 0 ? geo.size.height / scale : 0
+            layout
+                .frame(width: Self.designWidth, height: designHeight)
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+        }
+        .background(Color.black.opacity(Self.glassShade).ignoresSafeArea())
+    }
+
+    private var layout: some View {
         VStack(spacing: 4) {
-            Grid(horizontalSpacing: 16, verticalSpacing: 8) {
+            Grid(horizontalSpacing: 16, verticalSpacing: 6) {
                 ForEach(Array(stride(from: 0, to: cells.count, by: 2)), id: \.self) { i in
                     GridRow {
                         BarReading(dial: cells[i], live: state.isLive)
@@ -101,7 +121,6 @@ private struct SmallContent: View {
         // Inset enough that the tile's rounded corners never clip a label, digit or bar.
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -115,23 +134,19 @@ private struct BarReading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                if dial.level > 0 {
-                    Image(systemName: dial.level == 2 ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                }
+                // No icon here (it would squeeze the name): the alert line below names it.
                 Text(dial.name.isEmpty ? dial.label : dial.name)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(dial.level > 0 ? 1 : 0.75))
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(dial.level > 0 ? 1 : 0.8))
                     .lineLimit(1)
                     .layoutPriority(-1)
                 Spacer(minLength: 2)
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     Text(dial.text ?? "--")
-                        .font(.system(size: 25, weight: .semibold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
                     Text(dial.unit)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .opacity(0.75)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .opacity(0.8)
                 }
                 .foregroundStyle(.white.opacity(hasValue ? 1 : 0.45))
                 .lineLimit(1)
