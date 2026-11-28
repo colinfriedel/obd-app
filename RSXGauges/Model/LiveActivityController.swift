@@ -54,6 +54,7 @@ final class LiveActivityController: ObservableObject {
         }
         if store.isLive { notLiveSince = nil } else if notLiveSince == nil { notLiveSince = now }
 
+        setDemand(current != nil)
         guard let activity = current else {
             // Start only from the foreground with a live session.
             if store.isLive, UIApplication.shared.applicationState == .active { start(now) }
@@ -89,8 +90,24 @@ final class LiveActivityController: ObservableObject {
         }
     }
 
+    /// Keeps the tile's four readings polled whatever screen is up (or with the app in the
+    /// background). While Drive is showing, its own demand covers them.
+    private var demanding = false
+    private func setDemand(_ on: Bool) {
+        let items = settings.prefs.drive.all
+        if on {
+            if !demanding || items != demandedItems { store.setDemand(items, for: "liveActivity") }
+            demandedItems = items
+        } else if demanding {
+            store.clearDemand(for: "liveActivity")
+        }
+        demanding = on
+    }
+    private var demandedItems: [GaugeItem] = []
+
     @available(iOS 16.2, *)
     private func endAll() {
+        setDemand(false)
         lastState = nil
         notLiveSince = nil
         guard !Activity<GaugeActivityAttributes>.activities.isEmpty else { return }
@@ -119,6 +136,7 @@ final class LiveActivityController: ObservableObject {
         let slots = settings.prefs.drive
         let banner = alerts.banners.first
         return .init(left: dial(slots.bigLeft), right: dial(slots.bigRight),
+                     extras: [dial(slots.smallLeft), dial(slots.smallRight)],
                      alertTitle: banner?.title,
                      alertLevel: banner.map { $0.level == .alert ? 2 : 1 } ?? 0,
                      isLive: store.isLive, isDemo: store.isSimulated)

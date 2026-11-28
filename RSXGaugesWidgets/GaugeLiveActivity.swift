@@ -47,6 +47,9 @@ struct GaugeLiveActivity: Widget {
         }
         // CarPlay (iOS 26) and the Apple Watch Smart Stack use the small family.
         .supplementalActivityFamilies([.small, .medium])
+        // Draw to the tile's edges: with the default margins, CarPlay's glass shows as a
+        // border around the black. Each layout keeps its own inset from the rounded corners.
+        .contentMarginsDisabled()
     }
 }
 
@@ -63,25 +66,72 @@ struct ActivityContentView: View {
     }
 }
 
-/// CarPlay Dashboard: two dials filling the tile, alert text replacing the labels when one fires.
+/// CarPlay Dashboard: the tile is too small for readable dials, so it shows Drive's four
+/// readings as large text in a 2×2 grid. An alert replaces the bottom status line.
 private struct SmallContent: View {
     let state: GaugeActivityAttributes.ContentState
 
+    private var cells: [GaugeActivityAttributes.Dial] { Array(([state.left, state.right] + state.extras).prefix(4)) }
+
     var body: some View {
-        VStack(spacing: 2) {
-            HStack(spacing: 6) {
-                MiniDial(dial: state.left, live: state.isLive)
-                MiniDial(dial: state.right, live: state.isLive)
+        VStack(spacing: 0) {
+            Grid(horizontalSpacing: 8, verticalSpacing: 4) {
+                ForEach(Array(stride(from: 0, to: cells.count, by: 2)), id: \.self) { i in
+                    GridRow {
+                        TextReading(dial: cells[i], live: state.isLive)
+                        if i + 1 < cells.count { TextReading(dial: cells[i + 1], live: state.isLive) }
+                    }
+                    if i + 2 < cells.count {
+                        Rectangle().fill(Palette.redDim.opacity(0.5)).frame(height: 0.5).gridCellColumns(2)
+                    }
+                }
             }
+            .frame(maxHeight: .infinity)
             if let title = state.alertTitle {
-                AlertLine(title: title, level: state.alertLevel, size: 10)
+                AlertLine(title: title, level: state.alertLevel, size: 11)
             } else if !state.isLive || state.isDemo {
                 StatusText(state: state, size: 9)
             }
         }
-        .padding(4)
-        .background(Color.black)
+        // Inset enough that the tile's rounded corners never clip a label or digit.
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
     }
+}
+
+/// One reading on the CarPlay tile: short label over a big value and its unit.
+private struct TextReading: View {
+    let dial: GaugeActivityAttributes.Dial
+    let live: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 3) {
+                if dial.level > 0 {
+                    Image(systemName: dial.level == 2 ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                }
+                Text(dial.label.uppercased()).tracking(0.8)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(ink.opacity(0.75))
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(dial.text ?? "--")
+                    .font(.system(size: 32, weight: .semibold).monospacedDigit())
+                Text(dial.unit)
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(ink)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(dial.label) \(dial.text ?? "no data") \(dial.unit)")
+    }
+
+    private var ink: Color { live && dial.text != nil ? Palette.red : Palette.redDim }
 }
 
 /// Lock Screen: dials plus their values in large digits.
@@ -103,7 +153,8 @@ private struct LockScreenContent: View {
                 StatusText(state: state, size: 11)
             }
         }
-        .padding(14)
+        .padding(16)
+        .background(Color.black.ignoresSafeArea())
     }
 }
 

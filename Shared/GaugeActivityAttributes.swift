@@ -31,6 +31,8 @@ nonisolated struct GaugeActivityAttributes: ActivityAttributes {
     nonisolated struct ContentState: Codable, Hashable, Sendable {
         var left: Dial
         var right: Dial
+        /// Drive's two small slots, shown as text on the CarPlay tile.
+        var extras: [Dial] = []
         /// The most important active alert ("COOLANT HOT"), if any.
         var alertTitle: String?
         var alertLevel: Int
