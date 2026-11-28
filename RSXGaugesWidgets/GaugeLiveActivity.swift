@@ -23,7 +23,6 @@ struct GaugeLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: GaugeActivityAttributes.self) { context in
             ActivityContentView(state: context.state)
-                .activityBackgroundTint(.black)
                 .activitySystemActionForegroundColor(Palette.red)
         } dynamicIsland: { context in
             DynamicIsland {
@@ -60,78 +59,126 @@ struct ActivityContentView: View {
 
     var body: some View {
         switch family {
-        case .small: SmallContent(state: state)
-        default: LockScreenContent(state: state)
+        // No tint on CarPlay: the system glass shows through, like the Now Playing tile.
+        case .small: SmallContent(state: state).activityBackgroundTint(nil)
+        default: LockScreenContent(state: state).activityBackgroundTint(.black)
         }
     }
 }
 
-/// CarPlay Dashboard: the tile is too small for readable dials, so it shows Drive's four
-/// readings as large text in a 2×2 grid. An alert replaces the bottom status line.
+/// CarPlay Dashboard: Drive's four readings on the system glass (whatever the wallpaper
+/// tints it), each with a thin bar showing where it sits in its range and the redline in
+/// red. White text stays sharp on the head unit's low-res screen; red is kept for the
+/// redline only, since red text would vanish on a red-tinted glass.
 private struct SmallContent: View {
     let state: GaugeActivityAttributes.ContentState
 
     private var cells: [GaugeActivityAttributes.Dial] { Array(([state.left, state.right] + state.extras).prefix(4)) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Grid(horizontalSpacing: 8, verticalSpacing: 4) {
+        VStack(spacing: 4) {
+            Grid(horizontalSpacing: 16, verticalSpacing: 8) {
                 ForEach(Array(stride(from: 0, to: cells.count, by: 2)), id: \.self) { i in
                     GridRow {
-                        TextReading(dial: cells[i], live: state.isLive)
-                        if i + 1 < cells.count { TextReading(dial: cells[i + 1], live: state.isLive) }
-                    }
-                    if i + 2 < cells.count {
-                        Rectangle().fill(Palette.redDim.opacity(0.5)).frame(height: 0.5).gridCellColumns(2)
+                        BarReading(dial: cells[i], live: state.isLive)
+                        if i + 1 < cells.count { BarReading(dial: cells[i + 1], live: state.isLive) }
                     }
                 }
             }
             .frame(maxHeight: .infinity)
             if let title = state.alertTitle {
-                AlertLine(title: title, level: state.alertLevel, size: 11)
+                Label(title, systemImage: state.alertLevel == 2 ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.7)
             } else if !state.isLive || state.isDemo {
-                StatusText(state: state, size: 9)
+                Text(state.isLive ? "Demo data" : "No data · open RSX Gauges")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
         }
-        // Inset enough that the tile's rounded corners never clip a label or digit.
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        // Inset enough that the tile's rounded corners never clip a label, digit or bar.
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.ignoresSafeArea())
     }
 }
 
-/// One reading on the CarPlay tile: short label over a big value and its unit.
-private struct TextReading: View {
+/// One reading on the CarPlay tile: name and value on a line, the range bar below.
+private struct BarReading: View {
     let dial: GaugeActivityAttributes.Dial
     let live: Bool
 
+    private var hasValue: Bool { live && dial.text != nil }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 3) {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
                 if dial.level > 0 {
                     Image(systemName: dial.level == 2 ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
                 }
-                Text(dial.label.uppercased()).tracking(0.8)
+                Text(dial.name.isEmpty ? dial.label : dial.name)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(dial.level > 0 ? 1 : 0.75))
+                    .lineLimit(1)
+                    .layoutPriority(-1)
+                Spacer(minLength: 2)
+                HStack(alignment: .firstTextBaseline, spacing: 1) {
+                    Text(dial.text ?? "--")
+                        .font(.system(size: 25, weight: .semibold, design: .rounded).monospacedDigit())
+                    Text(dial.unit)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .opacity(0.75)
+                }
+                .foregroundStyle(.white.opacity(hasValue ? 1 : 0.45))
+                .lineLimit(1)
+                .fixedSize()
             }
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(ink.opacity(0.75))
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(dial.text ?? "--")
-                    .font(.system(size: 32, weight: .semibold).monospacedDigit())
-                Text(dial.unit)
-                    .font(.system(size: 13, weight: .medium))
-            }
-            .foregroundStyle(ink)
+            RangeBar(dial: dial, value: hasValue ? dial.value : nil)
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(dial.label) \(dial.text ?? "no data") \(dial.unit)")
+        .accessibilityLabel("\(dial.name) \(dial.text ?? "no data") \(dial.unit)")
     }
+}
 
-    private var ink: Color { live && dial.text != nil ? Palette.red : Palette.redDim }
+/// Thin range bar: dark track (reads on any glass tint), red redline zones clipped to 15 %
+/// of the range like the app's dials, and a white marker at the value.
+private struct RangeBar: View {
+    let dial: GaugeActivityAttributes.Dial
+    let value: Double?
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, maxRed = 0.15
+            ZStack(alignment: .leading) {
+                Capsule().fill(.black.opacity(0.55))
+                if let r = dial.redHigh, r < dial.upper {
+                    let a = dial.fraction(r)
+                    Rectangle().fill(Palette.red).frame(width: w * min(1 - a, maxRed)).offset(x: w * a)
+                }
+                if let r = dial.redLow, r > dial.lower {
+                    let b = dial.fraction(r)
+                    Rectangle().fill(Palette.red).frame(width: w * min(b, maxRed)).offset(x: w * max(b - maxRed, 0))
+                }
+            }
+            .frame(height: 4)
+            .clipShape(Capsule())
+            .overlay(alignment: .leading) {
+                if let value {
+                    Capsule().fill(.white)
+                        .frame(width: 3, height: 10)
+                        .shadow(color: .black.opacity(0.4), radius: 1)
+                        .offset(x: min(max(w * dial.fraction(value) - 1.5, 0), w - 3))
+                }
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(height: 10)
+    }
 }
 
 /// Lock Screen: dials plus their values in large digits.

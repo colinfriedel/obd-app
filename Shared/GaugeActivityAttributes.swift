@@ -8,6 +8,8 @@ import Foundation
 nonisolated struct GaugeActivityAttributes: ActivityAttributes {
     nonisolated struct Dial: Codable, Hashable, Sendable {
         var label: String
+        /// Sentence-case short name for the CarPlay tile ("LT trim").
+        var name: String = ""
         /// Formatted value ("191"), nil when there's no data.
         var text: String?
         var unit: String

@@ -40,6 +40,29 @@ nonisolated enum GaugeItem: Hashable, Codable, Identifiable, Sendable {
     /// Small-caps tile label.
     var label: String { definition?.shortName ?? "BATTERY" }
 
+    /// Sentence-case name short enough for the CarPlay tile ("Coolant", "LT trim").
+    var tileName: String {
+        switch self {
+        case .battery: "Battery"
+        case .coolant: "Coolant"
+        case .intakeAir: "Intake air"
+        case .longTermTrim: "LT trim"
+        case .shortTermTrim: "ST trim"
+        case .manifoldPressure: "MAP"
+        case .rpm: "RPM"
+        case .speed: "Speed"
+        case .timing: "Timing"
+        case .maf: "MAF"
+        case .throttle: "Throttle"
+        case .load: "Load"
+        case .fuelSystem: "Fuel loop"
+        case .o2Upstream: "O2 up"
+        case .o2Downstream: "O2 down"
+        case .airFuelUpstream: "Air-fuel"
+        default: label.count <= 4 ? label : label.capitalized
+        }
+    }
+
     /// Full name, used by VoiceOver and the add-item list.
     var name: String { definition?.name ?? "Battery voltage" }
 

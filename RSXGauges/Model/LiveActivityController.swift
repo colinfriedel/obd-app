@@ -153,7 +153,7 @@ final class LiveActivityController: ObservableObject {
         case .caution: 1
         default: 0
         }
-        return .init(label: item.label, text: v.isStale ? nil : v.text, unit: v.unit,
+        return .init(label: item.label, name: item.tileName, text: v.isStale ? nil : v.text, unit: v.unit,
                      value: v.isStale ? nil : v.number, lower: range.lowerBound, upper: range.upperBound,
                      amberLow: z.amberLow, redLow: z.redLow, amberHigh: z.amberHigh, redHigh: z.redHigh,
                      level: level)
