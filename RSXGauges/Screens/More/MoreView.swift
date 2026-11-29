@@ -88,7 +88,15 @@ struct LogExportView: View {
     @EnvironmentObject private var store: GaugeStore
     @EnvironmentObject private var settings: AppSettings
     @State private var csvURL: URL?
+    @State private var bundleURL: URL?
+    @State private var preparingBundle = false
     @State private var errorText: String?
+
+    private func prepareBundle() async {
+        preparingBundle = true
+        defer { preparingBundle = false }
+        do { bundleURL = try await store.exportAllLogs(units: settings.units) } catch { errorText = error.localizedDescription }
+    }
 
     private var logFiles: [URL] {
         let files = (try? FileManager.default.contentsOfDirectory(at: store.logDirectory, includingPropertiesForKeys: [.creationDateKey])) ?? []
@@ -105,7 +113,29 @@ struct LogExportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionTitle("Readings")
+                    SectionTitle("All sessions")
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Every raw log (\(logFiles.count)), a CSV of readings decoded from each, and a README explaining the files, in one zip. Good for sending to a Claude chat.")
+                            .font(.dipstick(13, relativeTo: .body)).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let bundleURL {
+                            ShareLink(item: bundleURL) { Label("Share all logs", systemImage: "square.and.arrow.up") }
+                                .buttonStyle(PrimaryButtonStyle())
+                        } else {
+                            Button {
+                                Task { await prepareBundle() }
+                            } label: {
+                                Label(preparingBundle ? "Preparing…" : "Prepare all logs", systemImage: "doc.zipper")
+                            }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .disabled(logFiles.isEmpty || preparingBundle)
+                        }
+                    }
+                    .padding(16)
+                    .panel()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionTitle("This session")
                     VStack(alignment: .leading, spacing: 10) {
                         Text("\(store.readingsCount) readings this session\(store.isGuestCar ? " (guest car)" : ""), in your display units, with the raw bytes.")
                             .font(.dipstick(13, relativeTo: .body)).foregroundStyle(Theme.muted)

@@ -69,11 +69,15 @@ public actor RawLogger {
 
     // MARK: Format
 
-    nonisolated static func timestamp(_ date: Date) -> String {
+    nonisolated static func timestamp(_ date: Date) -> String { timestampFormatter.string(from: date) }
+
+    /// One shared formatter: making one per line was the slowest part of logging and of
+    /// turning a long drive's log into a CSV. ISO8601DateFormatter is thread-safe.
+    nonisolated(unsafe) private static let timestampFormatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.string(from: date)
-    }
+        return f
+    }()
 
     nonisolated static func escape(_ s: String) -> String {
         s.replacingOccurrences(of: "\\", with: "\\\\")
@@ -96,6 +100,42 @@ public actor RawLogger {
     }
 
     /// Parses a log file back into entries. Unrecognized lines are skipped.
+    /// Reads this logger's own fixed-format UTC timestamps ("2026-11-27T19:20:44.165Z")
+    /// directly. ISO8601DateFormatter took ~40 µs a line, 11 s for a long drive's log.
+    /// Returns nil for anything else, so the caller can fall back to the formatter.
+    nonisolated static func fastDate(_ s: Substring) -> Date? {
+        let u = Array(s.utf8)
+        guard u.count >= 20, u[4] == 45, u[7] == 45, u[10] == 84, u[13] == 58, u[16] == 58, u.last == 90 else { return nil }
+        func num(_ from: Int, _ to: Int) -> Int? {
+            var n = 0
+            for i in from..<to {
+                let d = Int(u[i]) - 48
+                guard (0...9).contains(d) else { return nil }
+                n = n * 10 + d
+            }
+            return n
+        }
+        guard let y = num(0, 4), let mo = num(5, 7), let d = num(8, 10),
+              let h = num(11, 13), let mi = num(14, 16), let sec = num(17, 19),
+              (1...12).contains(mo), (1...31).contains(d) else { return nil }
+        var fraction = 0.0
+        if u.count > 21, u[19] == 46 {
+            guard let f = num(20, u.count - 1) else { return nil }
+            fraction = Double(f) / pow(10, Double(u.count - 21))
+        } else if u.count != 20 {
+            return nil
+        }
+        // Days since 1970-01-01 for a proleptic Gregorian date (Howard Hinnant's algorithm).
+        let yy = mo <= 2 ? y - 1 : y
+        let era = (yy >= 0 ? yy : yy - 399) / 400
+        let yoe = yy - era * 400
+        let doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        let days = era * 146_097 + doe - 719_468
+        let seconds = Double(days * 86_400 + h * 3_600 + mi * 60 + sec) + fraction
+        return Date(timeIntervalSince1970: seconds)
+    }
+
     public nonisolated static func parse(_ log: String) -> [Entry] {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -103,7 +143,7 @@ public actor RawLogger {
         for line in log.split(separator: "\n", omittingEmptySubsequences: true) {
             let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count >= 2,
-                  let date = iso.date(from: String(parts[0])),
+                  let date = fastDate(parts[0]) ?? iso.date(from: String(parts[0])),
                   let direction = Direction(rawValue: String(parts[1])) else { continue }
             let text = parts.count > 2 ? unescape(String(parts[2])) : ""
             entries.append(Entry(date: date, direction: direction, text: text))

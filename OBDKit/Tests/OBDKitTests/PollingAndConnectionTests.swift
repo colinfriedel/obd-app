@@ -353,6 +353,19 @@ import Testing
 }
 
 @Suite struct LoggingTests {
+    /// The fast timestamp reader agrees with ISO8601DateFormatter and rejects other formats.
+    @Test func fastDateMatchesFormatter() throws {
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        for s in ["2026-11-27T19:20:44.165Z", "2000-02-29T00:00:00.000Z", "2026-01-01T23:59:59.999Z", "1999-12-31T12:00:00.5Z"] {
+            let fast = try #require(RawLogger.fastDate(Substring(s)))
+            let slow = try #require(iso.date(from: s))
+            #expect(abs(fast.timeIntervalSince(slow)) < 0.0005, "\(s)")
+        }
+        #expect(RawLogger.fastDate("2026-11-27T19:20:44.165+01:00") == nil)
+        #expect(RawLogger.fastDate("not a date") == nil)
+    }
+
     @Test func escapeRoundTrips() {
         let s = "41 05 7B\r\r back\\slash\n"
         #expect(RawLogger.unescape(RawLogger.escape(s)) == s)

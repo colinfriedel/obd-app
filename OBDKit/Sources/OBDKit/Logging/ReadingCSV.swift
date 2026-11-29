@@ -44,6 +44,46 @@ public enum ReadingCSV {
         return ([header] + rows.map(\.1)).joined(separator: "\n") + "\n"
     }
 
+    // MARK: From a raw log
+
+    /// Every Mode 01 reading and `ATRV` battery sample in a raw adapter log, timed by the reply.
+    /// Lets Log export turn any past session into a CSV, not just the one still in memory.
+    public static func samples(fromRawLog text: String) -> (readings: [Reading], battery: [(date: Date, volts: Double)]) {
+        var readings: [Reading] = []
+        var battery: [(date: Date, volts: Double)] = []
+        var pending: String?
+        for entry in RawLogger.parse(text) {
+            switch entry.direction {
+            case .sent:
+                pending = entry.text
+            case .note:
+                continue
+            case .received:
+                defer { pending = nil }
+                guard let command = pending else { continue }
+                let cmd = MockCommand(command).normalized
+                if cmd == "ATRV" {
+                    if let v = ELMParser.voltage(from: entry.text) { battery.append((entry.date, v)) }
+                    continue
+                }
+                guard cmd.count == 4, cmd.hasPrefix("01"), let pid = UInt8(cmd.dropFirst(2), radix: 16),
+                      pid % 0x20 != 0, PIDRegistry.definition(for: pid) != nil,
+                      let frames = try? ELMParser.obdFrames(from: ELMParser.stripPrompt(entry.text),
+                                                            command: command, mode: 0x01, pid: pid) else { continue }
+                for frame in frames {
+                    if let r = PIDRegistry.decode(frame: frame, timestamp: entry.date) { readings.append(r) }
+                }
+            }
+        }
+        return (readings, battery)
+    }
+
+    /// A raw adapter log as a CSV (same columns as the in-app export).
+    public static func csv(fromRawLog text: String, prefs: UnitPreferences) -> String {
+        let s = samples(fromRawLog: text)
+        return csv(for: s.readings, battery: s.battery, prefs: prefs)
+    }
+
     static func escape(_ field: String) -> String {
         guard field.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" }) else { return field }
         return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""

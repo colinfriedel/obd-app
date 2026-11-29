@@ -362,4 +362,13 @@ final class GaugeStore: ObservableObject {
     }
 
     var readingsCount: Int { readingsLog.count + batteryLog.count }
+
+    /// Every session's raw log plus a CSV decoded from each, zipped (Log export › Share all logs).
+    func exportAllLogs(units: UnitPreferences) async throws -> URL {
+        await logger?.flush()
+        let directory = logDirectory, guests = guestLogNames, current = logger?.fileURL?.lastPathComponent
+        return try await Task.detached(priority: .userInitiated) {
+            try LogBundle.make(from: directory, guests: guests, current: current, units: units)
+        }.value
+    }
 }

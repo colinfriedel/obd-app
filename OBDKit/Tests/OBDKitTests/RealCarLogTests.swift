@@ -66,6 +66,21 @@ import Testing
         }
     }
 
+    /// Log export › Share all logs turns each raw log into a CSV.
+    @Test(arguments: names) func rawLogToCSV(name: String) throws {
+        let log = try Self.fixture(name)
+        let samples = ReadingCSV.samples(fromRawLog: log)
+        #expect(samples.readings.count == (try Self.readings(log)).count)
+        #expect(!samples.battery.isEmpty)
+        #expect(samples.battery.allSatisfy { (11...15.5).contains($0.volts) })
+        let csv = ReadingCSV.csv(fromRawLog: log, prefs: .us)
+        let lines = csv.split(separator: "\n")
+        #expect(lines.first == Substring(ReadingCSV.header))
+        #expect(lines.count == samples.readings.count + samples.battery.count + 1)
+        #expect(lines.contains { $0.contains(",ATRV,") })
+        #expect(lines.contains { $0.contains(",05,Coolant temperature,") && $0.contains("°F") })
+    }
+
     @Test func supportedPIDBitmaps() {
         let low = SupportedPIDs.decode(base: 0x00, data: [0xBE, 0x3E, 0xA8, 0x11])
         let high = SupportedPIDs.decode(base: 0x20, data: [0x00, 0x00, 0x10, 0x00])
