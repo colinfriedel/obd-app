@@ -43,7 +43,7 @@ struct SettingsView: View {
                     toggleRow("Turn sideways for Drive", "Works with orientation lock on. Drive is also on the tab bar.", $settings.prefs.rotateToDrive)
                     FormDivider()
                     toggleRow("Gauges on CarPlay and Lock Screen",
-                              "Drive's readings as a Live Activity while connected: two dials on the Lock Screen, all four as large text on the CarPlay Dashboard (iOS 26). Long-press it there or in Settings to manage.",
+                              "Drive's readings as a Live Activity while connected: two dials on the Lock Screen; on the CarPlay Dashboard (iOS 26) those two plus gas and range, or Drive's small gauges before there's a fuel estimate. Long-press it there or in Settings to manage.",
                               $settings.prefs.liveActivity)
                 }
 

@@ -7,6 +7,7 @@ struct RSXGaugesApp: App {
     @StateObject private var settings: AppSettings
     @StateObject private var store: GaugeStore
     @StateObject private var alerts: AlertCenter
+    @StateObject private var fuel: FuelTracker
     @StateObject private var liveActivity: LiveActivityController
     @StateObject private var layouts = LayoutStore()
     @StateObject private var notes = CodeNotes()
@@ -19,7 +20,9 @@ struct RSXGaugesApp: App {
         _store = StateObject(wrappedValue: store)
         let alerts = AlertCenter(store: store, settings: settings)
         _alerts = StateObject(wrappedValue: alerts)
-        _liveActivity = StateObject(wrappedValue: LiveActivityController(store: store, alerts: alerts, settings: settings))
+        let fuel = FuelTracker(store: store)
+        _fuel = StateObject(wrappedValue: fuel)
+        _liveActivity = StateObject(wrappedValue: LiveActivityController(store: store, alerts: alerts, settings: settings, fuel: fuel))
     }
 
     private func restart() {
@@ -33,6 +36,7 @@ struct RSXGaugesApp: App {
                 .environmentObject(settings)
                 .environmentObject(store)
                 .environmentObject(alerts)
+                .environmentObject(fuel)
                 .environmentObject(layouts)
                 .environmentObject(notes)
                 .preferredColorScheme(settings.prefs.appearance.colorScheme)

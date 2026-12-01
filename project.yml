@@ -42,6 +42,11 @@ targets:
         # Set here: Xcode's generated-plist INFOPLIST_KEY_ form doesn't support this key.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+    entitlements:
+      path: RSXGauges/RSXGauges.entitlements
+      properties:
+        # Dipstick's app group: reads the fuel log it shares (FuelTracker). Read only.
+        com.apple.security.application-groups: [group.com.colinfriedel.Dipstick]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.colinfriedel.RSXGauges

@@ -16,6 +16,7 @@ final class LiveActivityController: ObservableObject {
     private let store: GaugeStore
     private let alerts: AlertCenter
     private let settings: AppSettings
+    private let fuel: FuelTracker
     private var ticker: AnyCancellable?
     /// Last pushed state (typed as Any because the app still runs on iOS 16.0).
     private var lastStateBox: Any?
@@ -28,7 +29,8 @@ final class LiveActivityController: ObservableObject {
     /// End the activity after this long without a live connection.
     private static let endAfter: TimeInterval = 60
 
-    init(store: GaugeStore, alerts: AlertCenter, settings: AppSettings) {
+    init(store: GaugeStore, alerts: AlertCenter, settings: AppSettings, fuel: FuelTracker) {
+        self.fuel = fuel
         self.store = store
         self.alerts = alerts
         self.settings = settings
@@ -90,11 +92,17 @@ final class LiveActivityController: ObservableObject {
         }
     }
 
-    /// Keeps the tile's four readings polled whatever screen is up (or with the app in the
+    /// The tile's bottom row is gas and range once there's an estimate.
+    private var showsFuel: Bool { tileFuel != nil }
+    private var tileFuel: FuelLeft? { FuelLeft(fuel.tank, units: settings.units, isGuest: store.isGuestCar) }
+
+    /// Keeps the tile's readings polled whatever screen is up (or with the app in the
     /// background). While Drive is showing, its own demand covers them.
     private var demanding = false
     private func setDemand(_ on: Bool) {
-        let items = settings.prefs.drive.all
+        let slots = settings.prefs.drive
+        // Gas and range come from the fuel tracker, so the small slots needn't be polled for them.
+        let items = showsFuel ? [slots.bigLeft, slots.bigRight] : slots.all
         if on {
             if !demanding || items != demandedItems { store.setDemand(items, for: "liveActivity") }
             demandedItems = items
@@ -136,10 +144,26 @@ final class LiveActivityController: ObservableObject {
         let slots = settings.prefs.drive
         let banner = alerts.banners.first
         return .init(left: dial(slots.bigLeft), right: dial(slots.bigRight),
-                     extras: [dial(slots.smallLeft), dial(slots.smallRight)],
+                     extras: fuelDials ?? [dial(slots.smallLeft), dial(slots.smallRight)],
                      alertTitle: banner?.title,
                      alertLevel: banner.map { $0.level == .alert ? 2 : 1 } ?? 0,
                      isLive: store.isLive, isDemo: store.isSimulated)
+    }
+
+    /// Gas and range, empty to full, with a red end for the last 2 gallons and 50 miles.
+    @available(iOS 16.1, *)
+    private var fuelDials: [GaugeActivityAttributes.Dial]? {
+        guard let left = tileFuel, let liters = fuel.tank.remainingLiters, let km = fuel.tank.rangeKm else { return nil }
+        let lowLiters = 7.57, lowKm = 80.5
+        let tank = fuel.tank
+        let fullKm = max((tank.capacityLiters - tank.reserveLiters) / tank.litersPerKm, lowKm * 2)
+        func dial(_ name: String, _ text: String, _ unit: String, _ value: Double, _ upper: Double, _ low: Double) -> GaugeActivityAttributes.Dial {
+            // Whole percents, so the tile isn't redrawn for changes too small to see.
+            .init(label: name, name: name, text: text, unit: unit, value: (value / upper * 100).rounded(), lower: 0, upper: 100,
+                  redLow: low / upper * 100, level: value <= low ? 1 : 0)
+        }
+        return [dial("Gas", left.amountText, left.amountUnit, liters, tank.capacityLiters, lowLiters),
+                dial("Range", left.rangeText, left.rangeUnit, km, fullKm, lowKm)]
     }
 
     @available(iOS 16.1, *)

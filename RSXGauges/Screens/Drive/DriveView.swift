@@ -180,6 +180,7 @@ private struct DipstickDriveLayout: View {
 
     @EnvironmentObject private var store: GaugeStore
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var fuel: FuelTracker
     @EnvironmentObject private var alerts: AlertCenter
 
     private var units: UnitPreferences { settings.units }
@@ -287,6 +288,9 @@ private struct DipstickDriveLayout: View {
                 tripStat("Trip max coolant", GaugeItem.coolant.text(native: max, units) + " " + GaugeItem.coolant.unitSymbol(units))
             }
             tripStat("Trip", tripDistance(store.tripDistanceKm, units))
+            if let gas = FuelLeft(fuel.tank, units: units, isGuest: store.isGuestCar) {
+                tripStat("Range", "\(gas.rangeText) \(gas.rangeUnit)")
+            }
             Spacer()
             Button(action: onEdit) { Image(systemName: "slider.horizontal.3") }
                 .buttonStyle(SmallControlButtonStyle())
@@ -323,6 +327,7 @@ private struct ClusterDriveLayout: View {
 
     @EnvironmentObject private var store: GaugeStore
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var fuel: FuelTracker
     @EnvironmentObject private var alerts: AlertCenter
 
     private var units: UnitPreferences { settings.units }
@@ -352,7 +357,12 @@ private struct ClusterDriveLayout: View {
                     HStack(alignment: .bottom) {
                         mini(slots.smallLeft, side: .left, width: miniWidth).introLit(litCount > 5)
                         Spacer(minLength: 0)
-                        tripReadout.introLit(litCount > 7)
+                        HStack(spacing: 24) {
+                            if let gas = fuelLeft { lcd("Gas", gas.amountText, digits: 3, unit: gas.amountUnit) }
+                            tripReadout
+                            if let gas = fuelLeft { lcd("Range", gas.rangeText, digits: 3, unit: gas.rangeUnit) }
+                        }
+                        .introLit(litCount > 7)
                         Spacer(minLength: 0)
                         mini(slots.smallRight, side: .right, width: miniWidth).introLit(litCount > 6)
                     }
@@ -430,6 +440,18 @@ private struct ClusterDriveLayout: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Trip distance \(tripDistance(store.tripDistanceKm, units))")
+    }
+
+    private var fuelLeft: FuelLeft? { FuelLeft(fuel.tank, units: units, isGuest: store.isGuestCar) }
+
+    private func lcd(_ label: String, _ text: String, digits: Int, unit: String) -> some View {
+        VStack(spacing: 2) {
+            clusterLabel(label)
+            ClusterReadout(text: text, digits: digits, size: 20, isLive: store.isLive, glow: glow)
+            clusterLabel(unit)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Estimated \(label == "Gas" ? "gas left" : "range"), \(text) \(unit)")
     }
 
     private var tripDigits: String {

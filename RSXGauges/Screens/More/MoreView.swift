@@ -11,6 +11,7 @@ private struct MoreLink: Identifiable {
 
 struct MoreView: View {
     private let links = [
+        MoreLink(id: "Fuel", icon: "fuelpump", subtitle: "Gas and miles left, from your Dipstick fill-ups"),
         MoreLink(id: "Adapter", icon: "dot.radiowaves.left.and.right", subtitle: "Pair the OBDLink CX"),
         MoreLink(id: "Connection report", icon: "stethoscope", subtitle: "What your car supports; run on first connection"),
         MoreLink(id: "Settings", icon: "gearshape", subtitle: "Units, Drive screen, demo mode"),
@@ -48,6 +49,7 @@ struct MoreView: View {
             .dipstickScreen()
             .navigationDestination(for: String.self) { id in
                 switch id {
+                case "Fuel": FuelView()
                 case "Settings": SettingsView()
                 case "Adapter": AdapterView()
                 case "Connection report": ConnectionReportView()

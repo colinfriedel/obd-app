@@ -311,6 +311,36 @@ import Testing
         #expect(!events.contains { if case .pidDropped = $0 { return true } else { return false } })
     }
 
+    /// Answers normally, then goes silent like the RSX at engine-off (NO DATA to everything).
+    struct SwitchedOffCar: MockResponder {
+        mutating func reply(to command: MockCommand, elapsed: TimeInterval) -> String {
+            if command.isAT { return ScriptedResponder.defaultReply(command) }
+            if elapsed > 1 { return "NO DATA" }
+            switch command.normalized {
+            case "0100": return "41 00 08 04 00 00"
+            case "0105": return "41 05 7B"
+            case "010D": return "41 0D 30"
+            default: return "NO DATA"
+            }
+        }
+    }
+
+    @Test func busGapRecoversAfterEngineOff() async {
+        var config = fastConfig()
+        config.timeouts.busRequestGap = .milliseconds(60)
+        let logger = RawLogger(fileURL: nil, recentLimit: 10_000)
+        let manager = ConnectionManager(transport: MockTransport(responder: SwitchedOffCar()), logger: logger,
+                                        configuration: config)
+        await manager.setPollRequests([PollRequest(key: .pid(0x05), rate: 20), PollRequest(key: .pid(0x0D), rate: 20)])
+        await manager.start()
+        _ = await waitFor(manager, timeout: .seconds(8)) { _ in false }
+        let notes = await logger.recentEntries.map(\.text)
+        #expect(notes.contains { $0.contains("bus gap widened") })
+        #expect(notes.contains { $0.contains("bus gap back to 60 ms") })
+        #expect(await manager.busRequestGap == .milliseconds(60))
+        await manager.stop()
+    }
+
     @Test func busGapStopsKLineNoData() async {
         let without = await noDataCount(gap: .zero)
         #expect(without.noData > 3)   // the bug seen on the car: every other request ignored

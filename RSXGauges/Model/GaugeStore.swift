@@ -68,8 +68,10 @@ final class GaugeStore: ObservableObject {
     private var eventsTask: Task<Void, Never>?
     private var ticker: AnyCancellable?
     private var demand: [String: [GaugeItem]] = [:]
-    /// Polled whatever screen is showing (alerts and the Threshold Helper need these).
-    private var backgroundRequests: [PollRequest] = []
+    /// Polled whatever screen is showing, by who needs them (alerts, the fuel estimate).
+    private var backgroundRequests: [String: [PollRequest]] = [:]
+    /// Every decoded reading, as it arrives.
+    var onReading: ((Reading) -> Void)?
     private var lastSpeedSample: (kmh: Double, time: Date)?
     private var readingsLog: [Reading] = []
     private var batteryLog: [(date: Date, volts: Double)] = []
@@ -163,6 +165,7 @@ final class GaugeStore: ObservableObject {
             supported = set
         case .reading(let reading):
             record(.pid(reading.pid), value: reading.value, at: reading.timestamp)
+            onReading?(reading)
             readingsLog.append(reading)
             if readingsLog.count > Self.readingsLogLimit { readingsLog.removeFirst(readingsLog.count - Self.readingsLogLimit) }
         case .batteryVoltage(let v, let date):
@@ -271,13 +274,21 @@ final class GaugeStore: ObservableObject {
             for item in screenItems where seen.insert(item).inserted { items.append(item) }
         }
         if seen.insert(.battery).inserted { items.append(.battery) }
-        let keys = Set(items.map(\.pollRequest.key))
-        return items.map(\.pollRequest) + backgroundRequests.filter { !keys.contains($0.key) }
+        // One request per key, at the fastest rate anyone asked for.
+        var requests = items.map(\.pollRequest)
+        for extra in backgroundRequests.keys.sorted().flatMap({ backgroundRequests[$0] ?? [] }) {
+            if let i = requests.firstIndex(where: { $0.key == extra.key }) {
+                if extra.rate > requests[i].rate { requests[i] = extra }
+            } else {
+                requests.append(extra)
+            }
+        }
+        return requests
     }
 
-    func setBackgroundRequests(_ requests: [PollRequest]) {
-        guard requests != backgroundRequests else { return }
-        backgroundRequests = requests
+    func setBackgroundRequests(_ requests: [PollRequest], for source: String) {
+        guard requests != backgroundRequests[source, default: []] else { return }
+        backgroundRequests[source] = requests
         pushRequests()
     }
 

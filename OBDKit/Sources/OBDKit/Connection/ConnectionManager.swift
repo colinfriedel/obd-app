@@ -72,7 +72,11 @@ public actor ConnectionManager {
     /// Misses (NO DATA from answered PIDs) since the bus gap last changed.
     private var missesAtGap = 0
     private var lastMiss: TimeInterval = 0
-    /// The current bus gap, which only grows within a session.
+    /// The gap in use at the last reply, and when that was.
+    private var provenGap: Duration = .zero
+    private var lastReply: TimeInterval = 0
+    /// The current bus gap. It grows after missed replies, and goes back to the last gap that got
+    /// an answer when the car turns out to have been switched off.
     public private(set) var busRequestGap: Duration = .zero
     /// Whether the car talks K-line (ISO 9141 / 14230). The bus gap only applies there:
     /// CAN and J1850 ECUs answer back-to-back requests, so a gap would just slow polling.
@@ -138,6 +142,7 @@ public actor ConnectionManager {
         var backoff: Duration = .seconds(1)
         await elm.setTimeouts(config.timeouts)
         busRequestGap = config.timeouts.busRequestGap
+        provenGap = busRequestGap
 
         while !Task.isCancelled {
             setState(.searching)
@@ -264,6 +269,8 @@ public actor ConnectionManager {
                     answeredPIDs.insert(pid)
                     consecutiveTimeouts = 0
                     lastGood = Self.now()
+                    lastReply = lastGood
+                    provenGap = busRequestGap
                 case .batteryVoltage:
                     let v = try await elm.batteryVoltage()
                     emit(.batteryVoltage(v, Date()))
@@ -317,6 +324,11 @@ public actor ConnectionManager {
     private func noteMissedReply() async {
         guard isKLine else { return }
         let now = Self.now()
+        // Total silence is a car that's been switched off, not a gap that's too short.
+        if now - lastReply > Self.silenceMeansOff {
+            await restoreProvenGap()
+            return
+        }
         missesAtGap = now - lastMiss > 10 ? 1 : missesAtGap + 1
         lastMiss = now
         guard missesAtGap >= 2, busRequestGap < config.maxBusRequestGap else { return }
@@ -324,6 +336,19 @@ public actor ConnectionManager {
         busRequestGap = min(busRequestGap + config.busGapStep, config.maxBusRequestGap)
         await elm.setBusRequestGap(busRequestGap)
         await logger?.note("bus gap widened to \(busRequestGap.components.attoseconds / 1_000_000_000_000_000) ms after missed replies")
+    }
+
+    /// No reply at all for this long: the car is off. (An ECU rushed by a short gap still answers
+    /// every other request.)
+    private static let silenceMeansOff: TimeInterval = 5
+
+    /// Undoes widening that never got an answer, so the next drive isn't polled slowly.
+    private func restoreProvenGap() async {
+        missesAtGap = 0
+        guard isKLine, busRequestGap != provenGap else { return }
+        busRequestGap = provenGap
+        await elm.setBusRequestGap(busRequestGap)
+        await logger?.note("bus gap back to \(busRequestGap.components.attoseconds / 1_000_000_000_000_000) ms: the car stopped answering")
     }
 
     /// The gap is there for K-line ECUs only. An unknown protocol keeps it (safe default).
@@ -335,7 +360,10 @@ public actor ConnectionManager {
             await logger?.note("bus gap off: not a K-line car")
         } else if isKLine, busRequestGap == .zero {
             busRequestGap = config.timeouts.busRequestGap
+            provenGap = busRequestGap
             await elm.setBusRequestGap(busRequestGap)
+        } else {
+            await restoreProvenGap()   // the link dropped before the silence was noticed
         }
     }
 

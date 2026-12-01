@@ -133,7 +133,7 @@ final class AlertCenter: ObservableObject {
         // polled whatever screen is up. Slow rates: the screens ask for faster ones when shown.
         var requests: [PollRequest] = [PollRequest(key: .pid(0x05), rate: 0.2), PollRequest(key: .pid(0x0C), rate: 0.3)]
         if rules[.longTermTrim] != nil { requests.append(PollRequest(key: .pid(0x07), rate: 0.3)) }
-        store.setBackgroundRequests(requests)
+        store.setBackgroundRequests(requests, for: "alerts")
         refreshBanners()
     }
 
