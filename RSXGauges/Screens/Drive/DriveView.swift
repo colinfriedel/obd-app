@@ -291,6 +291,9 @@ private struct DipstickDriveLayout: View {
             if let gas = FuelLeft(fuel.tank, units: units, isGuest: store.isGuestCar) {
                 tripStat("Range", "\(gas.rangeText) \(gas.rangeUnit)")
             }
+            if let economy = DriveEconomy(fuel: fuel, units: units, isGuest: store.isGuestCar) {
+                tripStat("\(economy.unit) now / trip", "\(economy.live ?? "--") / \(economy.trip ?? "--")")
+            }
             Spacer()
             Button(action: onEdit) { Image(systemName: "slider.horizontal.3") }
                 .buttonStyle(SmallControlButtonStyle())
@@ -304,6 +307,20 @@ private struct DipstickDriveLayout: View {
             Text(value).font(.readout(15, relativeTo: .footnote)).foregroundStyle(Theme.text)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Drive's economy readouts; nil when fuel isn't being counted (no full fill-up yet, demo,
+/// guest car).
+struct DriveEconomy {
+    let live: String?, trip: String?, unit: String
+
+    @MainActor init?(fuel: FuelTracker, units: UnitPreferences, isGuest: Bool) {
+        guard !isGuest, fuel.tank.isTracking, fuel.recentFuel != nil || fuel.tripFuel.km > 0 else { return nil }
+        let u = FuelUnits(units)
+        live = u.liveEconomyText(fuel.recentFuel)
+        trip = u.tripEconomyText(fuel.tripFuel)
+        unit = u.economyShortUnit
     }
 }
 
@@ -361,6 +378,7 @@ private struct ClusterDriveLayout: View {
                             if let gas = fuelLeft { lcd("Gas", gas.amountText, digits: 3, unit: gas.amountUnit) }
                             tripReadout
                             if let gas = fuelLeft { lcd("Range", gas.rangeText, digits: 3, unit: gas.rangeUnit) }
+                            if let economy { economyLCD(economy) }
                         }
                         .introLit(litCount > 7)
                         Spacer(minLength: 0)
@@ -443,6 +461,24 @@ private struct ClusterDriveLayout: View {
     }
 
     private var fuelLeft: FuelLeft? { FuelLeft(fuel.tank, units: units, isGuest: store.isGuestCar) }
+    private var economy: DriveEconomy? { DriveEconomy(fuel: fuel, units: units, isGuest: store.isGuestCar) }
+
+    /// Live or trip-average economy; tap switches.
+    private func economyLCD(_ economy: DriveEconomy) -> some View {
+        let showsTrip = settings.prefs.economyShowsTrip
+        let text = showsTrip ? economy.trip : economy.live
+        return VStack(spacing: 2) {
+            clusterLabel(economy.unit)
+            ClusterReadout(text: text, digits: 4, size: 20, isLive: store.isLive && text != nil, glow: glow)
+            clusterLabel(showsTrip ? "trip" : "now")
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { settings.prefs.economyShowsTrip.toggle() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(showsTrip ? "Trip average" : "Live") economy, \(text ?? "no data") \(economy.unit)")
+        .accessibilityHint("Double-tap to switch between live and trip average")
+        .accessibilityAddTraits(.isButton)
+    }
 
     private func lcd(_ label: String, _ text: String, digits: Int, unit: String) -> some View {
         VStack(spacing: 2) {
@@ -534,6 +570,13 @@ private struct ClusterDriveLayout: View {
                     .foregroundStyle(ClusterTheme.red)
             }
             Spacer()
+            if let economy {
+                clusterLabel(economy.unit)
+                Text("\(economy.live ?? "--") / \(economy.trip ?? "--")")
+                    .font(.readout(14, relativeTo: .footnote))
+                    .foregroundStyle(ClusterTheme.red)
+                    .accessibilityLabel("Economy now \(economy.live ?? "no data"), trip \(economy.trip ?? "no data") \(economy.unit)")
+            }
             Button(action: onEdit) {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 15, weight: .semibold))

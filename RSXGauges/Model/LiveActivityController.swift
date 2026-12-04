@@ -8,8 +8,9 @@ import UIKit
 /// Runs the "RSX Gauges" Live Activity: Drive's two big dials, shown small on the CarPlay
 /// Dashboard (iOS 26), the Lock Screen and the Dynamic Island.
 ///
-/// Starts when a session goes live while the app is in front (iOS only allows starting from
-/// the foreground), updates every few seconds while values change, and ends a minute after
+/// Starts when a session goes live while the app is in front, or right away from the
+/// "Start RSX Gauges" Shortcuts action (iOS only allows starting from the foreground or from
+/// such an action). Updates every few seconds while values change, and ends a minute after
 /// the car stops answering or when the setting is turned off.
 @MainActor
 final class LiveActivityController: ObservableObject {
@@ -22,12 +23,17 @@ final class LiveActivityController: ObservableObject {
     private var lastStateBox: Any?
     private var lastPush = Date.distantPast
     private var notLiveSince: Date?
+    /// When the Shortcuts action put the activity up, before the car answered.
+    private var startedEarlyAt: Date?
 
     /// Minimum seconds between updates, and the longest gap (so the stale date keeps moving).
     private static let minInterval: TimeInterval = 3
     private static let maxInterval: TimeInterval = 30
     /// End the activity after this long without a live connection.
     private static let endAfter: TimeInterval = 60
+    /// Started by the Shortcuts action: how long to wait for the car (CarPlay can connect
+    /// before the engine is started).
+    private static let waitForCarAfterEarlyStart: TimeInterval = 300
 
     init(store: GaugeStore, alerts: AlertCenter, settings: AppSettings, fuel: FuelTracker) {
         self.fuel = fuel
@@ -62,7 +68,9 @@ final class LiveActivityController: ObservableObject {
             if store.isLive, UIApplication.shared.applicationState == .active { start(now) }
             return
         }
-        if let since = notLiveSince, now.timeIntervalSince(since) > Self.endAfter {
+        if store.isLive { startedEarlyAt = nil }
+        let waiting = startedEarlyAt.map { now.timeIntervalSince($0) < Self.waitForCarAfterEarlyStart } ?? false
+        if !waiting, let since = notLiveSince, now.timeIntervalSince(since) > Self.endAfter {
             endAll()
             return
         }
@@ -75,6 +83,16 @@ final class LiveActivityController: ObservableObject {
         let content = ActivityContent(state: state, staleDate: now.addingTimeInterval(Self.maxInterval + 15))
         let id = activity.id
         Task { await Self.push(content, to: id) }
+    }
+
+    /// From the Shortcuts action: put the activity up now, before the car answers, while iOS
+    /// allows it.
+    func startNow() {
+        guard #available(iOS 16.2, *), settings.prefs.liveActivity,
+              ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let now = Date()
+        if current == nil { start(now) }
+        if current != nil, !store.isLive { startedEarlyAt = now }
     }
 
     @available(iOS 16.2, *)
@@ -118,6 +136,7 @@ final class LiveActivityController: ObservableObject {
         setDemand(false)
         lastState = nil
         notLiveSince = nil
+        startedEarlyAt = nil
         guard !Activity<GaugeActivityAttributes>.activities.isEmpty else { return }
         Task { await Self.endActivities() }
     }

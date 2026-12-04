@@ -25,6 +25,28 @@ struct FuelUnits {
     func volumeText(_ liters: Double) -> String { String(format: "%.1f %@", volume(liters), volume) }
     func distanceText(_ km: Double) -> String { "\(Int(distance(km).rounded()).formatted()) \(distance)" }
     func economyText(_ litersPerKm: Double) -> String { String(format: "%.1f %@", economy(litersPerKm), economyUnit) }
+
+    /// Live economy: 0 mpg stopped, 99 coasting with the injectors off (capped there);
+    /// in L/100 km, nil stopped. Whole mpg (it jumps around too much for tenths).
+    func liveEconomyText(_ fuel: FuelAccumulator.Increment?) -> String? {
+        guard let fuel else { return nil }
+        let stopped = fuel.km < 0.02   // under about 3 mph across the 15 s
+        if isUS {
+            if stopped { return "0" }
+            return String(format: "%.0f", fuel.liters <= 0 ? 99 : min(99, economy(fuel.liters / fuel.km)))
+        }
+        if stopped { return nil }
+        return String(format: "%.1f", min(99.9, economy(fuel.liters / fuel.km)))
+    }
+
+    /// Average over the trip, once it's long enough to mean something (1 km).
+    func tripEconomyText(_ fuel: FuelAccumulator.Increment) -> String? {
+        guard fuel.km >= 1, fuel.liters > 0 else { return nil }
+        return String(format: "%.1f", min(99.9, economy(fuel.liters / fuel.km)))
+    }
+
+    /// "mpg" or "L/100"
+    var economyShortUnit: String { isUS ? "mpg" : "L/100" }
 }
 
 /// What's left, ready to show; nil before the first full fill-up or on a guest car.
@@ -160,6 +182,14 @@ struct FuelView: View {
                 FormDivider()
                 FormRow("Burning now") {
                     valueText(fuel.litersPerHour.map { String(format: "%.1f %@/h", u.volume($0), u.volume) } ?? "--")
+                }
+                FormDivider()
+                FormRow("Economy now", subtitle: "Last 15 seconds") {
+                    valueText(u.liveEconomyText(fuel.recentFuel).map { "\($0) \(u.economyUnit)" } ?? "--")
+                }
+                FormDivider()
+                FormRow("Economy this trip", subtitle: "Same trip as Drive") {
+                    valueText(u.tripEconomyText(fuel.tripFuel).map { "\($0) \(u.economyUnit)" } ?? "--")
                 }
                 FormDivider()
                 if tank.missedKm > 0 {

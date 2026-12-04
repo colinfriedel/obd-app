@@ -14,21 +14,15 @@ struct RSXGaugesApp: App {
 
     init() {
         DipstickFonts.register()
-        let settings = AppSettings()
-        let store = GaugeStore()
-        _settings = StateObject(wrappedValue: settings)
-        _store = StateObject(wrappedValue: store)
-        let alerts = AlertCenter(store: store, settings: settings)
-        _alerts = StateObject(wrappedValue: alerts)
-        let fuel = FuelTracker(store: store)
-        _fuel = StateObject(wrappedValue: fuel)
-        _liveActivity = StateObject(wrappedValue: LiveActivityController(store: store, alerts: alerts, settings: settings, fuel: fuel))
+        let app = AppServices.shared
+        _settings = StateObject(wrappedValue: app.settings)
+        _store = StateObject(wrappedValue: app.store)
+        _alerts = StateObject(wrappedValue: app.alerts)
+        _fuel = StateObject(wrappedValue: app.fuel)
+        _liveActivity = StateObject(wrappedValue: app.liveActivity)
     }
 
-    private func restart() {
-        store.start(demo: settings.prefs.demoMode, adapterID: settings.prefs.adapterID,
-                    adapterName: settings.prefs.adapterName)
-    }
+    private func restart() { AppServices.shared.restart() }
 
     var body: some Scene {
         WindowGroup {
@@ -41,7 +35,7 @@ struct RSXGaugesApp: App {
                 .environmentObject(notes)
                 .preferredColorScheme(settings.prefs.appearance.colorScheme)
                 .tint(Theme.accent)
-                .task { restart() }
+                .task { AppServices.shared.startIfNeeded() }
                 .onChange(of: settings.prefs.demoMode) { _ in restart() }
                 .onChange(of: settings.prefs.adapterID) { _ in restart() }
         }

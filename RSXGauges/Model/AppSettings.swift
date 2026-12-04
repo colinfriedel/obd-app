@@ -53,6 +53,8 @@ struct Preferences: Equatable {
     var adapterName: String?
     /// The Throttle tile shows engine load instead (tap toggles).
     var throttleShowsLoad = false
+    /// Drive's mpg readout shows the trip average instead of live (tap toggles).
+    var economyShowsTrip = false
     var drive = DriveSlots()
     /// Drive's two big dials as a Live Activity: CarPlay Dashboard (iOS 26), Lock Screen, Dynamic Island.
     var liveActivity = true
@@ -62,7 +64,7 @@ struct Preferences: Equatable {
 extension Preferences: Codable {
     private enum CodingKeys: String, CodingKey {
         case units, driveTheme, appearance, glow, brightness, autoDim, nightBrightness, keepAwake
-        case rotateToDrive, demoMode, adapterID, adapterName, throttleShowsLoad, drive, liveActivity
+        case rotateToDrive, demoMode, adapterID, adapterName, throttleShowsLoad, economyShowsTrip, drive, liveActivity
     }
 
     init(from decoder: Decoder) throws {
@@ -81,6 +83,7 @@ extension Preferences: Codable {
         adapterID = try c.decodeIfPresent(UUID.self, forKey: .adapterID)
         adapterName = try c.decodeIfPresent(String.self, forKey: .adapterName)
         throttleShowsLoad = try c.decodeIfPresent(Bool.self, forKey: .throttleShowsLoad) ?? d.throttleShowsLoad
+        economyShowsTrip = try c.decodeIfPresent(Bool.self, forKey: .economyShowsTrip) ?? d.economyShowsTrip
         drive = try c.decodeIfPresent(DriveSlots.self, forKey: .drive) ?? d.drive
         liveActivity = try c.decodeIfPresent(Bool.self, forKey: .liveActivity) ?? d.liveActivity
     }

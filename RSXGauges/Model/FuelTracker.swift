@@ -12,6 +12,10 @@ final class FuelTracker: ObservableObject {
     @Published private(set) var tank: FuelTank
     /// Uncalibrated flow right now times the calibration; nil when not counting.
     @Published private(set) var litersPerHour: Double?
+    /// Fuel (calibrated) and distance over the last 15 s, for live mpg; nil when not counting.
+    @Published private(set) var recentFuel: FuelAccumulator.Increment?
+    /// Fuel (calibrated) and distance counted since the trip was reset (Drive's trip).
+    @Published private(set) var tripFuel = FuelAccumulator.Increment()
 
     /// The Dipstick car in use, and all of them to choose from; none without Dipstick.
     @Published private(set) var dipstickCar: DipstickFuelLog.Car?
@@ -26,6 +30,9 @@ final class FuelTracker: ObservableObject {
     private static let dipstickCarKey = "dipstickCar"
     private var accumulator = FuelAccumulator()
     private var pending = FuelAccumulator.Increment()
+    private var recent = RecentFuel()
+    /// Uncalibrated, like `pending`.
+    private var trip = FuelAccumulator.Increment()
     private var lastReading = Date.distantPast
     private var lastSave = Date.distantPast
     private var unsaved = false
@@ -70,6 +77,10 @@ final class FuelTracker: ObservableObject {
         Timer.publish(every: 2, on: .main, in: .common).autoconnect()
             .sink { [weak self] in self?.tick($0) }
             .store(in: &subscriptions)
+        // Same trip as Drive's trip distance and stats.
+        store.$tripStarted
+            .sink { [weak self] _ in self?.trip = .init(); self?.publishEconomy(Date()) }
+            .store(in: &subscriptions)
         for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification] {
             NotificationCenter.default.publisher(for: name)
                 .sink { [weak self] _ in self?.flush(); self?.save() }
@@ -84,10 +95,13 @@ final class FuelTracker: ObservableObject {
 
     private func handle(_ reading: Reading) {
         guard Self.pids.contains(reading.pid), let value = reading.value.primary else { return }
-        guard counts else { return accumulator.reset() }
+        guard counts else { accumulator.reset(); recent.reset(); return }
         let i = accumulator.add(pid: reading.pid, value: value, at: reading.timestamp)
         pending.liters += i.liters
         pending.km += i.km
+        trip.liters += i.liters
+        trip.km += i.km
+        recent.add(i, at: reading.timestamp)
         lastReading = reading.timestamp
     }
 
@@ -98,7 +112,16 @@ final class FuelTracker: ObservableObject {
         let flow = counts && now.timeIntervalSince(lastReading) < FuelAccumulator.maxGap
             ? accumulator.litersPerHour.map { $0 * tank.calibration } : nil
         if flow != litersPerHour { litersPerHour = flow }
+        publishEconomy(now)
         if unsaved, now.timeIntervalSince(lastSave) > 15 { save() }
+    }
+
+    private func publishEconomy(_ now: Date) {
+        let c = tank.calibration
+        let live = counts ? recent.total(now: now).map { FuelAccumulator.Increment(liters: $0.liters * c, km: $0.km) } : nil
+        if live != recentFuel { recentFuel = live }
+        let tripNow = FuelAccumulator.Increment(liters: trip.liters * c, km: trip.km)
+        if tripNow != tripFuel { tripFuel = tripNow }
     }
 
     private func flush() {

@@ -260,3 +260,21 @@ import Testing
         #expect(log.car(preferring: nil) == nil)
     }
 }
+
+@Suite struct RecentFuelTests {
+    @Test func sumsTheLastFifteenSeconds() {
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        var recent = RecentFuel()
+        #expect(recent.total(now: t0) == nil)
+        recent.add(.init(liters: 1), at: t0)
+        recent.add(.init(km: 2), at: t0.addingTimeInterval(5))
+        recent.add(.init(liters: 0.5), at: t0.addingTimeInterval(10))
+        #expect(recent.total(now: t0.addingTimeInterval(10)) == .init(liters: 1.5, km: 2))
+        // The first reading has aged out.
+        #expect(recent.total(now: t0.addingTimeInterval(20)) == .init(liters: 0.5, km: 2))
+        #expect(recent.total(now: t0.addingTimeInterval(40)) == nil)
+        recent.add(.init(liters: 0.1), at: t0.addingTimeInterval(41))
+        recent.reset()
+        #expect(recent.total(now: t0.addingTimeInterval(41)) == nil)
+    }
+}

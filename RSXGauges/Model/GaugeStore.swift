@@ -125,6 +125,9 @@ final class GaugeStore: ObservableObject {
         }
     }
 
+    /// A session is running (connecting, live or retrying), not stopped.
+    var isRunning: Bool { manager != nil }
+
     func stop() {
         eventsTask?.cancel()
         eventsTask = nil

@@ -101,3 +101,30 @@ public struct FuelAccumulator: Sendable {
         return dt > 0 && dt <= Self.maxGap ? dt : nil
     }
 }
+
+/// Fuel and distance over the last few seconds, for a live economy readout. Steadier than one
+/// reading's worth, still quick to follow the throttle.
+public struct RecentFuel: Sendable {
+    public static let window: TimeInterval = 15
+    private var samples: [(time: Date, increment: FuelAccumulator.Increment)] = []
+
+    public init() {}
+
+    public mutating func add(_ i: FuelAccumulator.Increment, at time: Date) {
+        guard !i.isZero else { return }
+        samples.append((time, i))
+        samples.removeAll { time.timeIntervalSince($0.time) > Self.window }
+    }
+
+    public mutating func reset() { samples = [] }
+
+    /// What was burned and driven in the window before `now`; nil with no readings in it.
+    public func total(now: Date) -> FuelAccumulator.Increment? {
+        let recent = samples.filter { now.timeIntervalSince($0.time) <= Self.window }
+        guard !recent.isEmpty else { return nil }
+        return recent.reduce(into: FuelAccumulator.Increment()) {
+            $0.liters += $1.increment.liters
+            $0.km += $1.increment.km
+        }
+    }
+}
