@@ -95,6 +95,13 @@ final class LiveActivityController: ObservableObject {
         if current != nil, !store.isLive { startedEarlyAt = now }
     }
 
+    /// From the Shortcuts action: take the activity down now. It comes back with the next
+    /// live session in the foreground, or the next "Start RSX Gauges".
+    func stopNow() {
+        guard #available(iOS 16.2, *) else { return }
+        endAll()
+    }
+
     @available(iOS 16.2, *)
     private func start(_ now: Date) {
         let state = makeState()

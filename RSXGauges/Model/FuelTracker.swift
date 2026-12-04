@@ -124,6 +124,12 @@ final class FuelTracker: ObservableObject {
         if tripNow != tripFuel { tripFuel = tripNow }
     }
 
+    /// Counts what's pending and writes the tank now (the app may be suspended next).
+    func saveNow() {
+        flush()
+        save()
+    }
+
     private func flush() {
         guard !pending.isZero else { return }
         tank.add(pending, at: lastReading)

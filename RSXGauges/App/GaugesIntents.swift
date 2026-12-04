@@ -28,3 +28,27 @@ struct StartGaugesIntent: LiveActivityIntent {
         return .result()
     }
 }
+
+/// "Stop RSX Gauges" for Shortcuts, meant for a "When CarPlay disconnects" automation: saves
+/// the fuel count, takes down the Live Activity and disconnects from the adapter. Without it
+/// the activity still ends on its own a minute after the car stops answering.
+@available(iOS 17.0, *)
+struct StopGaugesIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Stop RSX Gauges"
+    static let description = IntentDescription(
+        "Removes your gauges from the CarPlay Dashboard and Lock Screen and disconnects from your OBD adapter."
+    )
+    static let openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let app = AppServices.shared
+        app.fuel.saveNow()
+        app.liveActivity.stopNow()
+        app.store.stop()
+        // Give the disconnect, the log file and the activity's removal a moment to finish
+        // before iOS suspends the app.
+        try? await Task.sleep(for: .seconds(1))
+        return .result()
+    }
+}
