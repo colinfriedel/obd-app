@@ -96,6 +96,10 @@ struct RootView: View {
         .onChange(of: showingDrive) { showing in
             if !showing { Orientation.portrait() }
         }
+        // The range widget's tap.
+        .onOpenURL { url in
+            if url.scheme == RangeSnapshot.driveURL.scheme, url.host == RangeSnapshot.driveURL.host { showingDrive = true }
+        }
     }
 
     private var tabSelection: Binding<AppTab> {

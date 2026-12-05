@@ -6,6 +6,7 @@ import WidgetKit
 struct RSXGaugesWidgets: WidgetBundle {
     var body: some Widget {
         GaugeLiveActivity()
+        RangeWidget()
     }
 }
 

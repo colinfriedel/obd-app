@@ -11,6 +11,7 @@ final class AppServices {
     let alerts: AlertCenter
     let fuel: FuelTracker
     let liveActivity: LiveActivityController
+    let rangeWidget: RangeWidgetController
 
     private init() {
         settings = AppSettings()
@@ -18,6 +19,7 @@ final class AppServices {
         alerts = AlertCenter(store: store, settings: settings)
         fuel = FuelTracker(store: store)
         liveActivity = LiveActivityController(store: store, alerts: alerts, settings: settings, fuel: fuel)
+        rangeWidget = RangeWidgetController(fuel: fuel, settings: settings)
     }
 
     /// Starts a session with the current settings (the adapter, or Demo), replacing any running one.

@@ -123,7 +123,8 @@ import Testing
         var t = tank()
         try t.fill(liters: 30, isFull: true, at: at(0))
         let blind = t.updateOdometer(km: 500, at: at(1))
-        #expect(!blind)                                                        // nothing to compare with
+        #expect(blind)                                                         // a reading for the odometer…
+        #expect(t.missedKm == 0)                                               // …but nothing to compare the tank with
         try t.fill(liters: 30, isFull: true, odometerKm: 1000, at: at(2))
         t.add(inc(10, 100), at: at(3))
         let ok = t.updateOdometer(km: 1150, at: at(4))
@@ -258,6 +259,86 @@ import Testing
         var log = try DipstickFuelLog(data: Data(Self.json.utf8))
         log.cars[0].name = "Other RSX"
         #expect(log.car(preferring: nil) == nil)
+    }
+}
+
+@Suite struct OdometerTests {
+    static let t0 = Date(timeIntervalSince1970: 1_790_000_000)
+    func at(_ h: Double) -> Date { Self.t0.addingTimeInterval(h * 3600) }
+    func inc(_ km: Double) -> FuelAccumulator.Increment { .init(liters: km / 10, km: km) }
+    func tank() -> FuelTank { FuelTank(capacityLiters: 50, countingSince: Self.t0.addingTimeInterval(-60)) }
+    func near(_ a: Double?, _ b: Double, _ tolerance: Double = 0.0001) -> Bool { a.map { abs($0 - b) < tolerance } ?? false }
+
+    @Test func noReadingNoEstimate() {
+        var t = tank()
+        t.add(inc(50), at: at(1))
+        #expect(t.estimatedOdometerKm == nil)
+    }
+
+    @Test func countsFromTheLatestReading() throws {
+        var t = tank()
+        try t.fill(liters: 30, isFull: true, odometerKm: 1000, at: at(0))
+        t.add(inc(40), at: at(1))
+        #expect(near(t.estimatedOdometerKm, 1040))
+        // A newer reading takes over, and only driving after it adds to it.
+        let ok = t.updateOdometer(km: 1050, at: at(2))
+        #expect(ok)
+        #expect(near(t.estimatedOdometerKm, 1050))
+        t.add(inc(10), at: at(3))
+        #expect(near(t.estimatedOdometerKm, 1060))
+        #expect(near(t.kmSinceOdometerReading, 10))
+    }
+
+    @Test func learnsTheDistanceCorrection() throws {
+        var t = tank()
+        try t.fill(liters: 30, isFull: true, odometerKm: 1000, at: at(0))
+        t.add(inc(390), at: at(1))                                    // counted 390 of 400 km
+        try t.fill(liters: 30, isFull: true, odometerKm: 1400, at: at(2))
+        #expect(near(t.distanceCalibration, 400.0 / 390))
+        #expect(t.checkedOdometerLegs == 1)
+        t.add(inc(39), at: at(3))
+        #expect(near(t.estimatedOdometerKm, 1440))
+    }
+
+    @Test func missedDrivesDontSkewTheCorrection() throws {
+        var t = tank()
+        try t.fill(liters: 30, isFull: true, odometerKm: 1000, at: at(0))
+        t.add(inc(300), at: at(1))                                    // a 100 km drive went uncounted
+        try t.fill(liters: 30, isFull: true, odometerKm: 1400, at: at(2))
+        #expect(t.distanceCalibration == 1 && t.checkedOdometerLegs == 0)
+    }
+
+    @Test func tripsFillInDrivesTheAppMissed() throws {
+        var t = tank()
+        try t.fill(liters: 30, isFull: true, odometerKm: 1000, at: at(0))
+        t.add(inc(20), at: at(1))
+        t.setRecords(fillUps: t.fillUps, trips: [.init(start: at(5), end: at(5.5), km: 30)], odometer: nil)
+        #expect(near(t.estimatedOdometerKm, 1050))
+    }
+
+    @Test func neverBelowTheHighestReading() throws {
+        var t = tank()
+        try t.fill(liters: 30, isFull: true, odometerKm: 1000, at: at(0))
+        // Dipstick's odometer, read later, but from an older entry.
+        t.setRecords(fillUps: t.fillUps, trips: [], odometer: .init(km: 900, date: at(2)))
+        #expect(near(t.estimatedOdometerKm, 1000))
+    }
+
+    @Test func dipstickRepeatingAFillUpKeepsItsDate() throws {
+        var t = tank()
+        try t.fill(liters: 30, isFull: true, odometerKm: 1000, at: at(0))
+        t.add(inc(40), at: at(1))
+        // Dipstick's odometer is that fill-up's reading, first seen after the drive.
+        t.setRecords(fillUps: t.fillUps, trips: [], odometer: .init(km: 1000, date: at(2)))
+        #expect(near(t.estimatedOdometerKm, 1040))
+    }
+
+    @Test func rejectsReadingsThatDontFit() throws {
+        var t = tank()
+        try t.fill(liters: 30, isFull: true, odometerKm: 1000, at: at(0))
+        let lower = t.updateOdometer(km: 990, at: at(1))
+        let typo = t.updateOdometer(km: 100_000, at: at(1))
+        #expect(!lower && !typo)
     }
 }
 

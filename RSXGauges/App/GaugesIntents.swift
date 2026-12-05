@@ -44,6 +44,7 @@ struct StopGaugesIntent: LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         let app = AppServices.shared
         app.fuel.saveNow()
+        app.rangeWidget.flush()
         app.liveActivity.stopNow()
         app.store.stop()
         // Give the disconnect, the log file and the activity's removal a moment to finish

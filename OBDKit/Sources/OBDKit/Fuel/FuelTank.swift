@@ -86,6 +86,11 @@ public struct FuelTank: Codable, Sendable, Equatable {
         var isEconomyAssumed = true
         var recentErrors: [Double] = []
         var checkedTanks = 0
+        var odometerKm: Double?
+        var odometerReading: OdometerReading?
+        var kmSinceReading = 0.0
+        var distanceCalibration = 1.0
+        var checkedLegs = 0
     }
     private var results = Results()
 
@@ -135,6 +140,27 @@ public struct FuelTank: Codable, Sendable, Equatable {
     public var remainingLiters: Double? {
         isTracking ? min(max(capacityLiters + results.addedSinceFull - usedLiters, 0), capacityLiters) : nil
     }
+
+    // MARK: Odometer
+
+    /// The odometer now: the latest real reading (a fill-up, Dipstick, or one entered here)
+    /// plus the distance driven since, from this app's count (corrected by
+    /// ``distanceCalibration``) and Dipstick's trips for drives it didn't see. Nil without a
+    /// reading to start from.
+    public var estimatedOdometerKm: Double? { results.odometerKm }
+    /// The reading the estimate counts from.
+    public var odometerReading: OdometerReading? { results.odometerReading }
+    /// Distance added to that reading.
+    public var kmSinceOdometerReading: Double { results.kmSinceReading }
+    /// Odometer distance per kilometer this app counted, learned between fill-ups with an
+    /// odometer (the car reports speed in whole km/h, so the count runs a little off).
+    public var distanceCalibration: Double { results.distanceCalibration }
+    /// Stretches between fill-ups the distance count has been checked against.
+    public var checkedOdometerLegs: Int { results.checkedLegs }
+    /// Distance count corrections outside this are a missed drive or a typo, not the count.
+    static let plausibleDistanceFactor = 0.93...1.07
+    /// Share of a stretch that may come from Dipstick's trips and still teach the count.
+    static let maxTripShare = 0.02
 
     /// Distance left before the reserve.
     public var rangeKm: Double? {
@@ -207,11 +233,14 @@ public struct FuelTank: Codable, Sendable, Equatable {
         recalculate()
     }
 
-    /// The odometer right now: shows miles driven without the app since the last full fill-up.
-    /// False when that fill-up has no odometer to compare with, or the number doesn't fit.
+    /// The odometer right now: corrects the odometer estimate, and shows miles driven without
+    /// the app since the last full fill-up. False when it's lower than an earlier reading, or
+    /// implausibly far past it (a typo).
     @discardableResult
     public mutating func updateOdometer(km: Double, at date: Date = Date()) -> Bool {
-        guard let from = lastFull?.odometerKm, km >= from, km - from <= Self.farthestOnATank else { return false }
+        let highest = readings.map(\.km).max()
+        if let highest { guard km >= highest, km - highest <= Self.farthestOnATank * 5 else { return false } }
+        guard km > 0 else { return false }
         odometer = OdometerReading(km: km, date: date)
         recalculate()
         return true
@@ -281,18 +310,56 @@ public struct FuelTank: Codable, Sendable, Equatable {
         default: break
         }
         r.isEconomyAssumed = history == nil && current == nil
+        countOdometer(into: &r)
         results = r
     }
 
-    private func missedFromTrips(since full: Date) -> Double {
+    /// Every odometer reading: fill-ups that have one, and the latest from Dipstick or here.
+    /// Dipstick's is dated when this app first saw it, so when it's no higher than a fill-up
+    /// it's that fill-up's reading again, and the fill-up's own date is the right one.
+    private var readings: [OdometerReading] {
+        let fills = fillUps.compactMap { f in f.odometerKm.map { OdometerReading(km: $0, date: f.date) } }
+        guard let odometer, odometer.km > (fills.map(\.km).max() ?? 0) else { return fills }
+        return fills + [odometer]
+    }
+
+    private func countOdometer(into r: inout Results) {
+        // Learn the distance correction from fill-ups with an odometer that the app saw
+        // nearly all of the driving between.
+        let marks = fillUps.filter { $0.odometerKm != nil && $0.date > countingSince }.sorted { $0.date < $1.date }
+        var factors: [Double] = []
+        for (a, b) in zip(marks, marks.dropFirst()) {
+            guard let from = a.odometerKm, let to = b.odometerKm, to - from > 80, to - from <= Self.farthestOnATank else { continue }
+            let actual = to - from
+            let seen = tracked(from: a.date, to: b.date).km
+            let viaTrips = missedFromTrips(since: a.date, until: b.date)
+            guard seen > 0, viaTrips <= actual * Self.maxTripShare else { continue }
+            let factor = (actual - viaTrips) / seen
+            if Self.plausibleDistanceFactor.contains(factor) { factors.append(factor) }
+        }
+        let recent = factors.suffix(3)
+        r.distanceCalibration = recent.isEmpty ? 1 : recent.reduce(0, +) / Double(recent.count)
+        r.checkedLegs = factors.count
+
+        // Count from the latest reading; never below the highest one.
+        let all = readings
+        guard let latest = all.max(by: { ($0.date, $0.km) < ($1.date, $1.km) }) else { return }
+        let since = tracked(from: latest.date, to: .distantFuture).km * r.distanceCalibration
+            + missedFromTrips(since: latest.date)
+        r.odometerReading = latest
+        r.kmSinceReading = since
+        r.odometerKm = max(latest.km + since, all.map(\.km).max() ?? 0)
+    }
+
+    private func missedFromTrips(since full: Date, until end: Date = .distantFuture) -> Double {
         // Each stretch can account for one trip only.
-        var remaining = stretches.filter { $0.middle >= full }
+        var remaining = stretches.filter { $0.middle >= full && $0.middle < end }
         var missed = 0.0
-        for trip in trips where trip.end > full {
+        for trip in trips where trip.end > full && trip.start < end {
             // A trip with the fuel stop in the middle counts from the stop on.
             let from = max(trip.start, full)
             let length = trip.end.timeIntervalSince(trip.start)
-            let km = length > 0 ? trip.km * trip.end.timeIntervalSince(from) / length : trip.km
+            let km = length > 0 ? trip.km * min(trip.end, end).timeIntervalSince(from) / length : trip.km
             let window = from.addingTimeInterval(-300)...trip.end.addingTimeInterval(300)
             let seen = remaining.filter { window.contains($0.middle) }.reduce(0) { $0 + $1.km }
             remaining.removeAll { window.contains($0.middle) }

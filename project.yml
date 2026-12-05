@@ -42,10 +42,15 @@ targets:
         # Set here: Xcode's generated-plist INFOPLIST_KEY_ form doesn't support this key.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        # rsxgauges://drive, from the range widget.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.colinfriedel.RSXGauges
+            CFBundleURLSchemes: [rsxgauges]
     entitlements:
       path: RSXGauges/RSXGauges.entitlements
       properties:
-        # Dipstick's app group: reads the fuel log it shares (FuelTracker). Read only.
+        # Dipstick's app group: reads the fuel log Dipstick shares (FuelTracker), and writes
+        # the range widget's numbers (rsx-gauges-range.json). Never writes Dipstick's files.
         com.apple.security.application-groups: [group.com.colinfriedel.Dipstick]
     settings:
       base:
@@ -77,6 +82,11 @@ targets:
         CFBundleDisplayName: RSX Gauges
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: RSXGaugesWidgets/RSXGaugesWidgets.entitlements
+      properties:
+        # Reads the range widget's numbers, written by the app.
+        com.apple.security.application-groups: [group.com.colinfriedel.Dipstick]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.colinfriedel.RSXGauges.Widgets

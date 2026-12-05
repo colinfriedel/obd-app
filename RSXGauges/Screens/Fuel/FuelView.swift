@@ -85,6 +85,7 @@ struct FuelView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 dipstick
                 if tank.isTracking { details }
+                odometerSection
                 if !tank.fillUps.isEmpty { history }
                 VStack(alignment: .leading, spacing: 8) {
                     SectionTitle("Tank")
@@ -198,16 +199,36 @@ struct FuelView: View {
                     }
                     FormDivider()
                 }
-                Button { sheet = .odometer } label: {
-                    FormRow("Update odometer", subtitle: "If you drove without the app connected") {
-                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.faint)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
             }
             .panel()
         }
+    }
+
+    /// The estimated odometer; tap to enter the real one.
+    private var odometerSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle("Odometer")
+            Button { sheet = .odometer } label: {
+                FormRow("Odometer", subtitle: odometerSubtitle) {
+                    valueText(tank.estimatedOdometerKm.map { "≈ " + u.distanceText($0) } ?? "Enter")
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .panel()
+        }
+    }
+
+    private var odometerSubtitle: String {
+        guard let reading = tank.odometerReading else {
+            return "Enter it once. Fill-ups with an odometer keep it current after that."
+        }
+        var text = "\(u.distanceText(reading.km)) on \(reading.date.formRowText), plus \(u.distanceText(tank.kmSinceOdometerReading)) driven since"
+        if tank.checkedOdometerLegs > 0 {
+            let fills = tank.checkedOdometerLegs + 1
+            text += String(format: ". Mile count corrected %+.1f%% from %d fill-ups", (tank.distanceCalibration - 1) * 100, fills)
+        }
+        return text + ". Tap to correct it."
     }
 
     private var history: some View {
@@ -344,6 +365,7 @@ private struct FuelEntrySheet: View {
             }
             .onAppear {
                 if kind == .capacity { amount = String(format: "%.1f", u.volume(fuel.tank.capacityLiters)) }
+                if kind == .odometer, let km = fuel.tank.estimatedOdometerKm { odometer = "\(Int(u.distance(km).rounded()))" }
             }
         }
         .presentationDetents([.medium, .large])
@@ -352,7 +374,7 @@ private struct FuelEntrySheet: View {
     private var note: String {
         switch kind {
         case .fillUp: "Log it at the pump, before driving off. The odometer is optional, but the estimate only corrects itself between two full fill-ups that both have one."
-        case .odometer: "Counts miles since the last full fill-up that the app didn't see, at your average economy."
+        case .odometer: "What the odometer in the dash says now. The estimate counts on from it, and any miles since the last full fill-up that the app didn't see are counted at your average economy."
         case .capacity, .car: "Used as the level after a full fill-up."
         }
     }
@@ -399,7 +421,7 @@ private struct FuelEntrySheet: View {
         case .odometer:
             guard let odo else { error = "Enter the odometer."; return }
             if fuel.updateOdometer(km: u.km(odo)) { dismiss() } else {
-                error = "That doesn't fit the last full fill-up. It needs a somewhat higher number, and that fill-up needs an odometer too."
+                error = "That's lower than an earlier odometer reading, or much higher than one. Check the number."
             }
         case .capacity, .car:
             guard let v = number(amount), (20...120).contains(u.liters(v)) else { error = "That doesn't look like a tank size."; return }
